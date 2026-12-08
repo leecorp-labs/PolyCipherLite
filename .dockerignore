@@ -1,0 +1,42 @@
+# Nothing hidden enters the build (.env*, .git/, .github/, .harpia/, .claude/ ...)
+.*
+**/.*
+
+# Private notes
+PERSONAL.md
+
+# Databases and data
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite-*
+**/data/
+
+# Keys, passphrases, certificates and server state
+**/*.keyring
+**/*.keyring.sealed
+**/*.pass
+**/*.grants
+**/*.blocked
+**/revoked.list
+**/*.anchor
+**/*.canchor
+**/*.pem
+**/*.key
+**/*.crt
+**/*.sock
+**/*.damaged-*
+
+# Builds, binaries, outputs, temporaries
+bin/
+dist/
+*.exe
+*.test
+*.out
+coverage.*
+*.prof
+tmp/
+*.tmp
+*.swp
+*~

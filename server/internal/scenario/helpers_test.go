@@ -1,0 +1,206 @@
+package scenario_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/leecorp-labs/PolyCipherLite/internal/cli"
+	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
+	"github.com/leecorp-labs/PolyCipherLite/keyring"
+	rootlocales "github.com/leecorp-labs/PolyCipherLite/locales"
+
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/api"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
+	"github.com/leecorp-labs/PolyCipherLite/server/locales"
+)
+
+const (
+	serverPass = "server passphrase"
+	policyJSON = `{"Tables":[
+	 {"Name":"users","RowKey":"id","Columns":[{"Name":"email","Encrypted":true,"Index":"email_idx"},{"Name":"salary","Encrypted":true},{"Name":"nickname"}]},
+	 {"Name":"notes","RowKey":"id","Columns":[{"Name":"body","Encrypted":true}]}]}`
+)
+
+var purposes = []string{"file:app", serverkeys.PepperPurpose, "column:users.email", "column:users.salary", "column:notes.body"}
+
+// site is a pclited instance on disk, as an operator sets it up.
+type site struct {
+	dir, keyring, passFile, db, policy, users string
+	cfg                                       instance.Config
+	h                                         http.Handler
+	close                                     func()
+	log                                       bytes.Buffer
+}
+
+func newSite(t *testing.T) *site {
+	t.Helper()
+	dir := t.TempDir()
+	s := &site{dir: dir, keyring: filepath.Join(dir, "server.keyring"), passFile: filepath.Join(dir, "server.pass"),
+		db: filepath.Join(dir, "app.db"), policy: filepath.Join(dir, "policy.json"), users: filepath.Join(dir, "users")}
+	r := keyring.New()
+	for _, p := range purposes {
+		if _, err := r.Rotate(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sealed, err := r.SealWithPassphrase([]byte(serverPass))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wipe()
+	write(t, s.keyring, sealed)
+	write(t, s.passFile, []byte(serverPass+"\n"))
+	write(t, s.policy, []byte(policyJSON))
+	s.cfg = instance.Config{KeyringFile: s.keyring, PassphraseFile: s.passFile, DBPath: s.db, DBPurpose: "file:app", PolicyFile: s.policy}
+	return s
+}
+
+func write(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// start opens the instance and serves the API, as pclited does.
+func (s *site) start(t *testing.T) error {
+	t.Helper()
+	log := audit.New(&s.log)
+	inst, err := instance.Open(context.Background(), s.cfg, log)
+	if err != nil {
+		return err
+	}
+	logins, err := auth.New(auth.Config{UsersDir: s.users, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: time.Hour, Audit: log, StrikeLimit: 5})
+	if err != nil {
+		_ = inst.Close()
+		return err
+	}
+	rt := &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy()}
+	texts, _ := locales.Load()
+	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: func() *state.Runtime { return rt }})
+	s.close = func() { logins.Close(); _ = inst.Close() }
+	t.Cleanup(s.close)
+	return nil
+}
+
+// pclite runs the command-line tool, answering the prompts with pass.
+func (s *site) pclite(t *testing.T, pass []string, args ...string) (int, string) {
+	t.Helper()
+	msg, _ := rootlocales.Load("en")
+	var out, errOut bytes.Buffer
+	env := cli.Env{Out: &out, Err: &errOut, Msg: msg,
+		ReadPass: func(string, int) ([]byte, error) {
+			if len(pass) == 0 {
+				return nil, cli.ErrNoTerminal
+			}
+			p := pass[0]
+			pass = pass[1:]
+			return []byte(p), nil
+		},
+		OpenAudit: func(string) (io.WriteCloser, error) { return nopCloser{io.Discard}, nil },
+	}
+	code := cli.Run(context.Background(), args, env)
+	return code, out.String() + errOut.String()
+}
+
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }
+
+// addUser creates a user with pclite user add (the operator holds the server
+// keyring passphrase).
+func (s *site) addUser(t *testing.T, name, keys, grant string) {
+	t.Helper()
+	if code, out := s.pclite(t, []string{serverPass, name + " pass", name + " pass"}, "user", "add", "--keyring", s.keyring,
+		"--purpose", keys, "--name", name, "--users", s.users, "--grant", grant); code != 0 {
+		t.Fatalf("user add %s: %s", name, out)
+	}
+}
+
+// call sends one API request and decodes the JSON answer.
+func (s *site) call(t *testing.T, method, path, token, body string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, req)
+	var out map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func (s *site) login(t *testing.T, name string) string {
+	t.Helper()
+	code, out := s.call(t, "POST", "/v1/login", "", `{"user":"`+name+`","passphrase":"`+name+` pass"}`)
+	if code != 200 {
+		t.Fatalf("login %s: %d %v", name, code, out)
+	}
+	return out["token"].(string)
+}
+
+func errCode(out map[string]any) string {
+	e, _ := out["error"].(map[string]any)
+	c, _ := e["code"].(string)
+	return c
+}
+
+// seeded starts a site where alice (full access) wrote two users and a note.
+func seeded(t *testing.T) *site {
+	t.Helper()
+	s := newSite(t)
+	s.addUser(t, "alice", "column:users.email,column:users.salary,column:notes.body", "users:write,notes:write")
+	if err := s.start(t); err != nil {
+		t.Fatal(err)
+	}
+	alice := s.login(t, "alice")
+	for _, body := range []string{
+		`{"id":"u1","email":"ana@example.com","salary":5000,"nickname":"ana"}`,
+		`{"id":"u2","email":"bia@example.com","salary":7000,"nickname":"bia"}`,
+	} {
+		if code, out := s.call(t, "POST", "/v1/tables/users/rows", alice, body); code != 201 {
+			t.Fatalf("insert: %d %v", code, out)
+		}
+	}
+	if code, out := s.call(t, "POST", "/v1/tables/notes/rows", alice, `{"id":"n1","body":"segredo da nota"}`); code != 201 {
+		t.Fatalf("note: %d %v", code, out)
+	}
+	return s
+}
+
+// req is one API request.
+type req struct{ method, path, token, body string }
+
+// expect sends r and checks the status and the error code ("" for
+// success); it returns the answer.
+func (s *site) expect(t *testing.T, r req, status int, code string) map[string]any {
+	t.Helper()
+	got, out := s.call(t, r.method, r.path, r.token, r.body)
+	if got != status || errCode(out) != code {
+		t.Fatalf("%s %s: %d %v; want %d %q", r.method, r.path, got, out, status, code)
+	}
+	return out
+}
+
+// must runs pclite and fails the test unless it succeeds.
+func (s *site) must(t *testing.T, pass []string, args ...string) string {
+	t.Helper()
+	code, out := s.pclite(t, pass, args...)
+	if code != 0 {
+		t.Fatalf("pclite %v: %s", args, out)
+	}
+	return out
+}

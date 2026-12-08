@@ -1,0 +1,133 @@
+package auth
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"sync"
+	"time"
+
+	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
+	"github.com/leecorp-labs/PolyCipherLite/keyring"
+)
+
+// MaxSessionAge bounds a session regardless of activity.
+const MaxSessionAge = 8 * time.Hour
+
+// Session is a logged-in user. Its keyring lives only in memory and is
+// wiped when the session ends.
+type Session struct {
+	User    string
+	Keyring *keyring.Keyring
+	Grants  serverkeys.Grants // table roles, from the authenticated grants file
+	created time.Time
+	expires time.Time
+}
+
+// Expires returns when the session ends if it stays idle.
+func (s *Session) Expires() time.Time { return s.expires }
+
+// sessions maps the SHA-256 of each token to its session: the tokens
+// themselves are never stored.
+type sessions struct {
+	mu   sync.Mutex
+	byID map[[sha256.Size]byte]*Session
+	ttl  time.Duration
+}
+
+func newSessions(ttl time.Duration) *sessions {
+	return &sessions{byID: map[[sha256.Size]byte]*Session{}, ttl: ttl}
+}
+
+func newToken() (string, [sha256.Size]byte, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", [sha256.Size]byte{}, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	return token, sha256.Sum256([]byte(token)), nil
+}
+
+func (s *sessions) add(user string, r *keyring.Keyring, g serverkeys.Grants, now time.Time) (string, *Session, error) {
+	token, id, err := newToken()
+	if err != nil {
+		return "", nil, err
+	}
+	sess := &Session{User: user, Keyring: r, Grants: g, created: now, expires: now.Add(s.ttl)}
+	s.mu.Lock()
+	s.byID[id] = sess
+	s.mu.Unlock()
+	return token, sess, nil
+}
+
+// get returns the live session of token and extends its idle expiry.
+func (s *sessions) get(token string, now time.Time) (*Session, bool) {
+	id := sha256.Sum256([]byte(token))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.byID[id]
+	if !ok {
+		return nil, false
+	}
+	if now.After(sess.expires) || now.Sub(sess.created) >= MaxSessionAge {
+		s.drop(id, sess)
+		return nil, false
+	}
+	sess.expires = now.Add(s.ttl)
+	return sess, true
+}
+
+// remove ends the session of token.
+func (s *sessions) remove(token string) (*Session, bool) {
+	id := sha256.Sum256([]byte(token))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.byID[id]
+	if ok {
+		s.drop(id, sess)
+	}
+	return sess, ok
+}
+
+// removeUser ends every session of user and returns how many.
+func (s *sessions) removeUser(user string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for id, sess := range s.byID {
+		if sess.User == user {
+			s.drop(id, sess)
+			n++
+		}
+	}
+	return n
+}
+
+// sweep ends every expired session and returns them.
+func (s *sessions) sweep(now time.Time) []*Session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ended []*Session
+	for id, sess := range s.byID {
+		if now.After(sess.expires) || now.Sub(sess.created) >= MaxSessionAge {
+			s.drop(id, sess)
+			ended = append(ended, sess)
+		}
+	}
+	return ended
+}
+
+// closeAll ends every session (server shutdown).
+func (s *sessions) closeAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, sess := range s.byID {
+		s.drop(id, sess)
+	}
+}
+
+// drop removes a session and wipes its keys; s.mu must be held.
+func (s *sessions) drop(id [sha256.Size]byte, sess *Session) {
+	delete(s.byID, id)
+	sess.Keyring.Wipe()
+}

@@ -1,0 +1,52 @@
+# Environment and secrets
+.env*
+!.env.example
+
+# Private notes (never committed)
+PERSONAL.md
+
+# Local analysis cache
+.harpia/
+
+# Databases and data
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+data/
+
+# Keys, passphrases, certificates and server state
+*.keyring
+*.keyring.sealed
+*.pass
+*.grants
+*.blocked
+revoked.list
+*.anchor
+*.canchor
+*.pem
+*.key
+*.crt
+*.sock
+*.damaged-*
+
+# Builds and binaries
+bin/
+dist/
+*.exe
+*.test
+
+# Test and coverage output
+*.out
+coverage.*
+*.prof
+
+# Temporaries and editors
+tmp/
+*.tmp
+*.swp
+*~
+.idea/
+.vscode/
+.DS_Store

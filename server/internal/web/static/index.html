@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>pclited</title>
+<link rel="stylesheet" href="console.css">
+<script type="module" src="console.js"></script>
+</head>
+<body>
+<header>
+  <h1 data-t="web.title">pclited</h1>
+  <span id="who"></span>
+  <button id="logout" type="button" hidden data-t="web.logout"></button>
+</header>
+<p id="message" role="status" aria-live="polite"></p>
+
+<main>
+  <form id="login" autocomplete="off">
+    <h2 data-t="web.login_title"></h2>
+    <label><span data-t="web.user"></span> <input id="user" name="user" required autocomplete="username"></label>
+    <label><span data-t="web.passphrase"></span> <input id="passphrase" name="passphrase" type="password" required autocomplete="current-password"></label>
+    <button type="submit" data-t="web.login"></button>
+  </form>
+
+  <section id="console" hidden>
+    <aside>
+      <label for="database" data-t="web.database"></label>
+      <select id="database"></select>
+      <h2 data-t="web.tables"></h2>
+      <ul id="tables"></ul>
+      <h2 data-t="web.queries"></h2>
+      <ul id="queries"></ul>
+    </aside>
+    <div class="work">
+      <label for="query" data-t="web.query"></label>
+      <textarea id="query" spellcheck="false" rows="6"></textarea>
+      <div class="bar">
+        <button id="run" type="button" data-t="web.run"></button>
+        <label><span data-t="web.limit"></span> <input id="limit" type="number" min="1" max="1000" value="100"></label>
+        <span class="hint" data-t="web.shortcut"></span>
+        <span id="status"></span>
+      </div>
+      <div id="save" class="bar" hidden>
+        <label><span data-t="web.query_name"></span> <input id="save-name" pattern="[a-z][a-z0-9_]*"></label>
+        <label><span data-t="web.query_desc"></span> <input id="save-desc"></label>
+        <label><span data-t="web.query_index"></span> <input id="save-index" placeholder="email=users.email"></label>
+        <button id="save-query" type="button" data-t="web.save_query"></button>
+      </div>
+      <div id="named" class="named" hidden>
+        <h2 id="named-title"></h2>
+        <p id="named-desc" class="hint"></p>
+        <div id="named-params" class="bar"></div>
+        <div class="bar">
+          <button id="named-run" type="button" data-t="web.run_query"></button>
+          <button id="named-delete" type="button" class="danger" hidden data-t="web.delete_query"></button>
+        </div>
+      </div>
+      <div class="grid"><table id="result"></table></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

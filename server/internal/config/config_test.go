@@ -1,0 +1,123 @@
+package config_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/config"
+)
+
+func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func required() map[string]string {
+	return map[string]string{
+		"PCLITE_TLS_CERT": "c.pem", "PCLITE_TLS_KEY": "k.pem",
+		"PCLITE_SERVER_KEYRING": "s.keyring", "PCLITE_SERVER_PASSPHRASE_FILE": "s.pass",
+		"PCLITE_DB_PATH": "app.db",
+	}
+}
+
+func TestFromEnv(t *testing.T) {
+	c, err := config.FromEnv(env(required()))
+	if err != nil || c.Addr != ":8443" || c.ClientCAFile != "" || c.DBPurpose != "file:app" || c.AnchorFile != "" {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	for name := range required() {
+		if name == "PCLITE_SERVER_PASSPHRASE_FILE" {
+			continue // optional: without it the server starts sealed
+		}
+		m := required()
+		delete(m, name)
+		if _, err := config.FromEnv(env(m)); !errors.Is(err, config.ErrMissing) {
+			t.Errorf("without %s: %v", name, err)
+		}
+	}
+}
+
+func TestSessionTTL(t *testing.T) {
+	m := required()
+	m["PCLITE_SESSION_TTL"] = "30m"
+	if c, err := config.FromEnv(env(m)); err != nil || c.SessionTTL.Minutes() != 30 || c.UsersDir != "/data/users" {
+		t.Fatalf("ttl: %+v %v", c, err)
+	}
+	for _, bad := range []string{"abc", "0s", "9h", "-1m"} {
+		m["PCLITE_SESSION_TTL"] = bad
+		if _, err := config.FromEnv(env(m)); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+}
+
+func TestSealSetting(t *testing.T) {
+	m := required()
+	delete(m, "PCLITE_SERVER_PASSPHRASE_FILE")
+	if c, err := config.FromEnv(env(m)); err != nil || c.PassphraseFile != "" {
+		t.Fatalf("no passphrase file (start sealed): %+v %v", c, err)
+	}
+	m["PCLITE_SEAL"] = "on"
+	c, err := config.FromEnv(env(m))
+	if err != nil || !c.Seal || c.UnsealSocket != "/data/unseal.sock" {
+		t.Fatalf("sealed mode: %+v %v", c, err)
+	}
+	m["PCLITE_SEAL"] = "maybe"
+	if _, err := config.FromEnv(env(m)); !errors.Is(err, config.ErrInvalid) {
+		t.Fatalf("invalid PCLITE_SEAL: %v", err)
+	}
+}
+
+// TestLoginPlaintextSetting: on by default; off = exchange only.
+func TestLoginPlaintextSetting(t *testing.T) {
+	m := required()
+	if c, err := config.FromEnv(env(m)); err != nil || !c.LoginPlaintext {
+		t.Fatalf("default: %+v %v", c, err)
+	}
+	m["PCLITE_LOGIN_PLAINTEXT"] = "off"
+	if c, err := config.FromEnv(env(m)); err != nil || c.LoginPlaintext {
+		t.Fatalf("off: %+v %v", c, err)
+	}
+	m["PCLITE_LOGIN_PLAINTEXT"] = "yes"
+	if _, err := config.FromEnv(env(m)); !errors.Is(err, config.ErrInvalid) {
+		t.Fatalf("invalid: %v", err)
+	}
+}
+
+// TestStrikeSettings: defaults 5 in 15m; 0 is allowed (audit only).
+func TestStrikeSettings(t *testing.T) {
+	m := required()
+	if c, err := config.FromEnv(env(m)); err != nil || c.StrikeLimit != 5 || c.StrikeWindow != 15*time.Minute {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	m["PCLITE_STRIKE_LIMIT"], m["PCLITE_STRIKE_WINDOW"] = "0", "1h"
+	if c, err := config.FromEnv(env(m)); err != nil || c.StrikeLimit != 0 || c.StrikeWindow != time.Hour {
+		t.Fatalf("custom: %+v %v", c, err)
+	}
+	for k, v := range map[string]string{"PCLITE_STRIKE_LIMIT": "-1", "PCLITE_STRIKE_WINDOW": "0s"} {
+		bad := required()
+		bad[k] = v
+		if _, err := config.FromEnv(env(bad)); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%s=%s: %v", k, v, err)
+		}
+	}
+}
+
+// TestWebConsoleSetting: on by default, off on request.
+func TestWebConsoleSetting(t *testing.T) {
+	m := required()
+	if c, err := config.FromEnv(env(m)); err != nil || !c.WebConsole {
+		t.Fatalf("default: %+v %v", c, err)
+	}
+	m["PCLITE_WEB_CONSOLE"] = "off"
+	if c, err := config.FromEnv(env(m)); err != nil || c.WebConsole {
+		t.Fatalf("off: %+v %v", c, err)
+	}
+}
+
+func TestDatabasesSettings(t *testing.T) {
+	m := required()
+	m["PCLITE_DB_NAME"], m["PCLITE_DATABASES_FILE"] = "core", "/data/databases.json"
+	c, err := config.FromEnv(env(m))
+	if err != nil || c.DBName != "core" || c.DatabasesFile != "/data/databases.json" {
+		t.Fatalf("%+v %v", c, err)
+	}
+}

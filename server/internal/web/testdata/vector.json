@@ -1,0 +1,10 @@
+{
+  "server_private": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+  "server_public": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=",
+  "user": "alice",
+  "passphrase": "senha de teste ✓",
+  "id": "test-exchange-id",
+  "public_key": "swVdyAzlFE02vn3scg4P8BqqG5iHWz8A4MHloAD9HhY=",
+  "nonce": "4z5in+vjCAwZwJJt",
+  "ciphertext": "DBbK2YEirD3aL109SllFKvBaW7EMN316ytXKjXFDkiHUXA=="
+}

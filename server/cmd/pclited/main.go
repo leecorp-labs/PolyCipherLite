@@ -1,0 +1,215 @@
+// Command pclited is the PolyCipherLite API server (ROADMAP stage 9).
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/leecorp-labs/PolyCipherLite/internal/harden"
+	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/api"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/config"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/tlsconf"
+	"github.com/leecorp-labs/PolyCipherLite/server/locales"
+)
+
+func main() { os.Exit(run()) }
+
+func run() int {
+	texts, err := locales.Load()
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	msg := texts.For("", os.Getenv("PCLITE_LANG"))
+	fail := func(key string, err error) int {
+		_, _ = fmt.Fprintln(os.Stderr, msg.T(key, err))
+		return 1
+	}
+	if err := harden.Process(); err != nil {
+		return fail("log.harden", err)
+	}
+	cfg, err := config.FromEnv(os.Getenv)
+	if err != nil {
+		return fail("log.config", err)
+	}
+	tlsCfg, err := tlsconf.Build(cfg.CertFile, cfg.KeyFile, cfg.ClientCAFile)
+	if err != nil {
+		return fail("log.tls", err)
+	}
+	auditW, err := openAudit(cfg.AuditFile)
+	if err != nil {
+		return fail("log.audit", err)
+	}
+	defer func() { _ = auditW.Close() }()
+	log := audit.New(auditW)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// The instance opens first from the passphrase file, or waits sealed for
+	// the typed passphrase; nothing that needs it is served before.
+	sealed := &atomic.Bool{}
+	sealed.Store(sealedAtStart(cfg))
+	g := gate.New(opener(cfg, log, sealed), log, nil)
+	defer g.Seal("shutdown", "")
+	opts := api.Options{Texts: texts, Lang: cfg.Lang, Audit: log, Current: g.Current, Gate: g, LoginPlaintext: cfg.LoginPlaintext, WebConsole: cfg.WebConsole}
+	if _, err := g.Listen(ctx, cfg.UnsealSocket); err != nil {
+		return fail("log.socket", err)
+	}
+	if err := openFromFile(ctx, g, sealed.Load()); err != nil {
+		return fail("log.instance", err)
+	}
+	if g.Current() == nil {
+		_, _ = fmt.Fprintln(os.Stderr, msg.T("log.sealed", cfg.UnsealSocket))
+	}
+	go sweep(g)
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           api.New(opts),
+		TLSConfig:         tlsCfg,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	mtls := ""
+	if cfg.ClientCAFile != "" {
+		mtls = msg.T("log.mtls")
+	}
+	_, _ = fmt.Fprintln(os.Stderr, msg.T("log.listening", cfg.Addr, mtls))
+	log.Write(audit.Record{Event: "server.start", Detail: cfg.Addr})
+	return serve(ctx, srv, log, msg.T("log.stopped"))
+}
+
+// sealedAtStart: PCLITE_SEAL=on, or a seal enabled before (marker file), or
+// no passphrase file to open from.
+func sealedAtStart(cfg config.Config) bool {
+	if cfg.Seal || cfg.PassphraseFile == "" {
+		return true
+	}
+	_, err := os.Stat(serverkeys.MarkerFile(cfg.KeyringFile))
+	return err == nil
+}
+
+// openFromFile opens the instance from the passphrase file when not sealed.
+// A keyring whose seal is enabled, or a passphrase that does not open it,
+// leaves the server sealed and waiting instead of stopping it.
+func openFromFile(ctx context.Context, g *gate.Gate, sealed bool) error {
+	if sealed {
+		return nil
+	}
+	err := g.Unseal(ctx, nil, "file", "")
+	if errors.Is(err, instance.ErrSealedKeyring) || errors.Is(err, gate.ErrBadPassphrase) {
+		return nil
+	}
+	return err
+}
+
+// opener opens the instance and its logins: from the passphrase file when
+// none is given (start without the seal), or from the passphrase typed at
+// the gate. In sealed mode a typed opening makes the seal permanent.
+func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener {
+	return func(ctx context.Context, passphrase []byte) (*state.Runtime, error) {
+		ic := instance.Config{
+			KeyringFile: cfg.KeyringFile, Passphrase: passphrase,
+			DBPath: cfg.DBPath, DBPurpose: cfg.DBPurpose, AnchorFile: cfg.AnchorFile,
+			ContinuousAnchorFile: cfg.ContinuousAnchorFile,
+			PolicyFile:           cfg.PolicyFile,
+		}
+		if passphrase == nil {
+			ic.PassphraseFile = cfg.PassphraseFile
+		}
+		ic.MainName = cfg.DBName
+		var err error
+		if ic.Databases, err = instance.LoadDatabases(cfg.DatabasesFile); err != nil {
+			return nil, err
+		}
+		inst, err := instance.Open(ctx, ic, log)
+		if err != nil {
+			return nil, err
+		}
+		if sealed.Load() && passphrase != nil && !inst.Sealed() {
+			if err := inst.PersistSeal(passphrase, cfg.KeyringFile); err != nil {
+				_ = inst.Close()
+				return nil, err
+			}
+		}
+		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: cfg.SessionTTL, Audit: log,
+			StrikeLimit: cfg.StrikeLimit, StrikeWindow: cfg.StrikeWindow})
+		if err != nil {
+			_ = inst.Close()
+			return nil, err
+		}
+		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(),
+			DefaultName: inst.MainName(), More: inst.Databases(),
+			Close: func() { logins.Close(); _ = inst.Close() },
+			Enable: func(newPass []byte) error {
+				if err := inst.PersistSeal(newPass, cfg.KeyringFile); err != nil {
+					return err
+				}
+				sealed.Store(true)
+				return nil
+			}}, nil
+	}
+}
+
+// sweep ends expired sessions every minute, wiping their keys.
+func sweep(g *gate.Gate) {
+	for range time.Tick(time.Minute) {
+		if rt := g.Current(); rt != nil {
+			rt.Auth.Sweep()
+		}
+	}
+}
+
+// serve runs until ctx ends (SIGINT or SIGTERM), then shuts down gracefully.
+func serve(ctx context.Context, srv *http.Server, log *audit.Log, stopped string) int {
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServeTLS("", "") }()
+	select {
+	case err := <-errc:
+		log.Write(audit.Record{Event: "server.stop", Error: err.Error()})
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		return 1
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := srv.Shutdown(shutdown)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	rec := audit.Record{Event: "server.stop"}
+	if err != nil {
+		rec.Error = err.Error()
+	}
+	log.Write(rec)
+	_, _ = fmt.Fprintln(os.Stderr, stopped)
+	return 0
+}
+
+func openAudit(path string) (io.WriteCloser, error) {
+	if path == "" {
+		return nopCloser{os.Stderr}, nil
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600) // #nosec G304 -- audit file from the operator's configuration
+}
+
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }

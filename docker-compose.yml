@@ -1,0 +1,163 @@
+name: polycipherlite
+
+# pclited and pclite are the application images; every other service is a
+# tool (profile "tools"): docker compose run --rm --build <service>
+
+services:
+  # The API server (ROADMAP stage 9). TLS files and data live in the named
+  # volume mounted at /data; settings come from .env (see .env.example).
+  pclited:
+    build:
+      context: .
+      target: pclited
+    ports:
+      - "8443:8443"
+    environment:
+      PCLITE_SERVER_ADDR: ${PCLITE_SERVER_ADDR:-:8443}
+      PCLITE_TLS_CERT: ${PCLITE_TLS_CERT:-/data/tls/server.crt}
+      PCLITE_TLS_KEY: ${PCLITE_TLS_KEY:-/data/tls/server.key}
+      PCLITE_TLS_CLIENT_CA: ${PCLITE_TLS_CLIENT_CA:-}
+      PCLITE_AUDIT_FILE: ${PCLITE_AUDIT_FILE:-/data/audit.log}
+      PCLITE_LANG: ${PCLITE_LANG:-}
+      PCLITE_SERVER_KEYRING: ${PCLITE_SERVER_KEYRING:-/data/server.keyring}
+      PCLITE_SERVER_PASSPHRASE_FILE: ${PCLITE_SERVER_PASSPHRASE_FILE:-/data/server.pass}
+      PCLITE_DB_PATH: ${PCLITE_DB_PATH:-/data/app.db}
+      PCLITE_DB_PURPOSE: ${PCLITE_DB_PURPOSE:-file:app}
+      PCLITE_DB_ANCHOR: ${PCLITE_DB_ANCHOR:-}
+      PCLITE_DB_CONTINUOUS_ANCHOR: ${PCLITE_DB_CONTINUOUS_ANCHOR:-}
+      PCLITE_DB_NAME: ${PCLITE_DB_NAME:-main}
+      PCLITE_DATABASES_FILE: ${PCLITE_DATABASES_FILE:-}
+      PCLITE_USERS_DIR: ${PCLITE_USERS_DIR:-/data/users}
+      PCLITE_SESSION_TTL: ${PCLITE_SESSION_TTL:-15m}
+      PCLITE_STRIKE_LIMIT: ${PCLITE_STRIKE_LIMIT:-5}
+      PCLITE_STRIKE_WINDOW: ${PCLITE_STRIKE_WINDOW:-15m}
+      PCLITE_WEB_CONSOLE: ${PCLITE_WEB_CONSOLE:-on}
+      PCLITE_POLICY_FILE: ${PCLITE_POLICY_FILE:-}
+      PCLITE_SEAL: ${PCLITE_SEAL:-off}
+      PCLITE_UNSEAL_SOCKET: ${PCLITE_UNSEAL_SOCKET:-/data/unseal.sock}
+      PCLITE_LOGIN_PLAINTEXT: ${PCLITE_LOGIN_PLAINTEXT:-on}
+    volumes:
+      - pclited-data:/data
+
+  # The command-line tool. Files (keyrings, databases, anchors, backups,
+  # audit log) live in the named volume mounted at /data.
+  #   docker compose run --rm pclite keyring init --keyring /data/admin.keyring
+  pclite:
+    build:
+      context: .
+      target: pclite
+    stdin_open: true
+    tty: true
+    environment:
+      PCLITE_LANG: ${PCLITE_LANG:-}
+    volumes:
+      - pclite-data:/data
+
+  build:
+    build:
+      context: .
+      target: build
+    profiles: [tools]
+    command: ["true"]
+
+  test:
+    build:
+      context: .
+      target: test
+    profiles: [tools]
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+
+  bench:
+    build:
+      context: .
+      target: bench
+    profiles: [tools]
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+
+  # Runs every fuzz target for FUZZTIME each (scripts/fuzz.sh).
+  fuzz:
+    build:
+      context: .
+      target: test
+    profiles: [tools]
+    environment:
+      FUZZTIME: ${FUZZTIME:-30s}
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+    command: ["sh", "scripts/fuzz.sh"]
+
+  # Writes go.mod/go.sum back to the project (bind mount on purpose). Runs as
+  # the host user so the files keep their owner (HOST_UID/HOST_GID).
+  loadtest:
+    build:
+      context: .
+      target: loadtest
+    profiles: [tools]
+    environment:
+      LOAD_SECONDS: ${LOAD_SECONDS:-5}
+      LOAD_ROUNDS: ${LOAD_ROUNDS:-3}
+      LOAD_ROWS: ${LOAD_ROWS:-20000}
+      LOAD_READERS: ${LOAD_READERS:-}
+      LOAD_DIR: /load
+    volumes:
+      - loadtest-data:/load # real disk, so commits pay their fsync
+
+  webtest:
+    build:
+      context: .
+      target: webtest
+    profiles: [tools]
+
+  tidy:
+    build:
+      context: .
+      target: deps
+    profiles: [tools]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      GOFLAGS: ""
+      HOME: /tmp
+      GOPATH: /tmp/go
+      GOCACHE: /tmp/go-build
+    volumes:
+      - .:/src
+    command: ["sh", "-c", "go mod tidy && (cd server && go mod tidy) && cd bench/sqlcipher && go mod tidy"]
+
+  # Formats the Go sources in place (bind mount on purpose), as the host user.
+  fmt:
+    build:
+      context: .
+      target: deps
+    profiles: [tools]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+    volumes:
+      - .:/src
+    command: ["gofmt", "-l", "-w", "."]
+
+  lint:
+    build:
+      context: .
+      target: lint
+    profiles: [tools]
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+      - golangci-cache:/root/.cache/golangci-lint
+
+  vulncheck:
+    build:
+      context: .
+      target: vulncheck
+    profiles: [tools]
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+
+volumes:
+  loadtest-data:
+  pclite-data:
+  pclited-data:
+  go-build-cache:
+  golangci-cache:
