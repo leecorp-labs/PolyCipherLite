@@ -11,7 +11,7 @@ services:
       context: .
       target: pclited
     ports:
-      - "8443:8443"
+      - "${PCLITE_HOST_PORT:-8443}:8443"
     environment:
       PCLITE_SERVER_ADDR: ${PCLITE_SERVER_ADDR:-:8443}
       PCLITE_TLS_CERT: ${PCLITE_TLS_CERT:-/data/tls/server.crt}
@@ -90,6 +90,27 @@ services:
 
   # Writes go.mod/go.sum back to the project (bind mount on purpose). Runs as
   # the host user so the files keep their owner (HOST_UID/HOST_GID).
+  demo-setup:
+    build:
+      context: .
+      target: demo
+    profiles: [tools]
+    environment:
+      DEMO_PASSPHRASE: ${DEMO_PASSPHRASE:-}
+    volumes:
+      - pclited-data:/data
+
+  demo-check:
+    build:
+      context: .
+      target: demo
+    profiles: [tools]
+    command: ["demo-check.sh"]
+    environment:
+      DEMO_PASSPHRASE: ${DEMO_PASSPHRASE:-}
+    volumes:
+      - pclited-data:/data:ro
+
   loadtest:
     build:
       context: .

@@ -1,0 +1,13 @@
+{
+  "Tables": [
+    {
+      "Name": "users",
+      "RowKey": "id",
+      "Columns": [
+        {"Name": "email", "Encrypted": true, "Index": "email_idx"},
+        {"Name": "salary", "Encrypted": true},
+        {"Name": "nickname"}
+      ]
+    }
+  ]
+}

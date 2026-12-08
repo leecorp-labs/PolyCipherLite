@@ -157,13 +157,73 @@ logs users in and serves the tables of `PCLITE_POLICY_FILE`. A user needs a
 grant on the table (`read`, `write`, `delete`) and the key of each encrypted
 column they touch. Settings are in `.env.example`.
 
-Prepare the server volume with `pclite` (TLS files go in `/data/tls`):
+### Try it
+
+A throwaway instance from zero, with test certificates and test users. It
+needs only Docker with Compose and `git`. It runs in its own Compose project
+(`pclite-demo`), so it never touches the volumes of a real instance.
+
+```sh
+git clone https://github.com/leecorp-labs/PolyCipherLite.git && cd PolyCipherLite
+export COMPOSE_PROJECT_NAME=pclite-demo
+export PCLITE_POLICY_FILE=/data/policy.json
+read -rsp "Demo passphrase: " DEMO_PASSPHRASE && export DEMO_PASSPHRASE  # bash; no quotes or backslashes
+
+docker compose run --rm --build demo-setup    # certificates, keyring, policy, users
+docker compose up -d --build pclited          # https://localhost:8443 (PCLITE_HOST_PORT changes the port)
+docker compose run --rm demo-check            # end-to-end check; ends with "all passed"
+```
+
+`demo-setup` creates two users, both with the demo passphrase: `admin` (every
+column, SQL console, named queries) and `reader` (reads `users`, without the
+salary key). It refuses to run over an existing instance. The table is in
+[examples/policy.json](examples/policy.json).
+
+**Browser:** open <https://localhost:8443/console/> and sign in. The browser
+warns about the certificate because the demo CA is not installed; accept it
+for this test only.
+
+**curl:** copy the CA first, then use the examples below.
+
+```sh
+docker compose cp pclited:/data/tls/ca.crt ca.crt
+curl --cacert ca.crt https://localhost:8443/readyz
+```
+
+**Administration:** `pclite` on the demo volume, for example a backup:
+
+```sh
+docker compose run --rm -v pclite-demo_pclited-data:/data pclite backup \
+  --keyring /data/server.keyring --purpose file:app --db /data/app.db --out /data/app.bak
+```
+
+**Problems:** `docker compose logs pclited`. Running `demo-check` five times
+in 15 minutes blocks `reader`: each run makes one refused access on purpose
+(access strikes).
+
+**Clean up:** deletes the demo instance and all its data.
+
+```sh
+docker compose down -v
+unset COMPOSE_PROJECT_NAME PCLITE_POLICY_FILE DEMO_PASSPHRASE
+```
+
+In a pipeline, set the same variables, run the three commands and always
+finish with `docker compose down -v`; `demo-check` exits with an error when
+any answer is not the expected one.
+
+### Set up an instance
+
+Prepare the server volume with `pclite`. Put your own certificate in
+`/data/tls` (`server.crt`, `server.key`, readable by user 65532) and the
+policy where `PCLITE_POLICY_FILE` points:
 
 ```sh
 V="-v polycipherlite_pclited-data:/data"
 docker compose run --rm $V pclite keyring init   --keyring /data/server.keyring
 docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring --purpose file:app
 docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring --purpose server:pepper
+docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring --purpose column:users.email  # each encrypted column
 docker compose run --rm $V pclite passfile --out /data/server.pass
 docker compose run --rm $V pclite user add --keyring /data/server.keyring \
   --purpose column:users.email --name alice --users /data/users --grant users:write
@@ -311,6 +371,7 @@ are in the `tools` profile.
 |---|---|
 | `docker compose run --rm --build build` | Builds and vets every package |
 | `docker compose run --rm --build test` | Runs the test suite with the race detector |
+| `docker compose run --rm --build demo-setup`, `demo-check` | Trial instance and its end-to-end check (see "Try it") |
 | `docker compose run --rm --build loadtest` | Load test: plain SQLite vs the encryption layers (`LOAD_SECONDS`, `LOAD_ROWS`, `LOAD_READERS`, `LOAD_ROUNDS`) |
 | `docker compose run --rm --build webtest` | Checks the web console exchange code (Node) against the Go vector |
 | `docker compose run --rm --build lint` | Runs golangci-lint (`golangci.yml`) |

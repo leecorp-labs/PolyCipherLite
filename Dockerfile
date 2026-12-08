@@ -87,6 +87,18 @@ COPY --chown=node:node server/internal/web/testdata ./testdata
 USER node
 CMD ["node", "--test", "testdata/exchange.test.mjs"]
 
+# --- trial instance -------------------------------------------------------------
+# Prepares a throwaway pclited volume and checks the running server (README,
+# "Try it"). It has a shell and openssl; it is never shipped.
+FROM golang:${GO_VERSION}-bookworm AS demo
+COPY --from=pclite-build /out/pclite /usr/local/bin/pclite
+COPY --from=pclite-build --chown=65532:65532 /out/data /data
+COPY examples/policy.json /demo/policy.json
+COPY --chmod=755 scripts/demo-setup.sh scripts/demo-check.sh /usr/local/bin/
+USER 65532:65532
+WORKDIR /data
+CMD ["demo-setup.sh"]
+
 # --- API server build ----------------------------------------------------------
 FROM source AS pclited-build
 RUN cd server && go build -trimpath -ldflags="-s -w" -o /out/pclited ./cmd/pclited \

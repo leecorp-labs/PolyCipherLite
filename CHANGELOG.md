@@ -110,6 +110,12 @@ All notable changes are recorded here. The format follows
 - `pclite restore --replace`: over a damaged database (restore in place
   fails), checks the backup first, keeps the damaged files as
   `<db>.damaged-<time>` and restores into a new file.
+- Trial instance: Compose services `demo-setup` (test certificates, keyring,
+  example policy, two users) and `demo-check` (end-to-end check), README "Try
+  it"; `PCLITE_HOST_PORT`.
+- Web console: the administrator's form no longer shows for other users
+  (the server already refused them), disabled buttons look disabled, wider
+  fields.
 - Named queries: stored in `pcl_queries` of each database; routes
   `/v1/[db/{db}/]queries` (list, create, show, change, delete, run); grants
   `queries` and `query:<name>`; `:name` parameters bound by name, blind-index

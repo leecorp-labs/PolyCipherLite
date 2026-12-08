@@ -9,6 +9,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* wins over the display of .bar and others */
 body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
 header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 header h1 { font-size: 16px; margin: 0; }
@@ -29,7 +30,9 @@ aside li button { width: 100%; text-align: left; margin-bottom: 4px; background:
 .work { display: grid; gap: 8px; min-width: 0; }
 textarea { width: 100%; font-family: ui-monospace, monospace; resize: vertical; }
 .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.bar input { width: 80px; }
+.bar input { width: 220px; max-width: 100%; }
+.bar input[type="number"] { width: 80px; }
+button:disabled { opacity: .45; cursor: not-allowed; }
 .hint, #status { color: var(--muted); }
 .named { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--panel); }
 .named h2 { margin-bottom: 4px; }

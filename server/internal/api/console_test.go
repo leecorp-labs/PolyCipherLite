@@ -49,6 +49,14 @@ func TestConsoleFiles(t *testing.T) {
 	}
 }
 
+// TestConsoleHiddenWins: elements marked hidden (the administrator's form)
+// stay hidden whatever display their class sets.
+func TestConsoleHiddenWins(t *testing.T) {
+	if css := get(consoleHandler(t, true), "/console/console.css", "").Body.String(); !strings.Contains(css, "[hidden] { display: none !important; }") {
+		t.Error("console.css lets a class show a hidden element")
+	}
+}
+
 // TestConsoleRefusals: no inline code, nothing outside the console files.
 func TestConsoleRefusals(t *testing.T) {
 	h := consoleHandler(t, true)
