@@ -23,8 +23,15 @@ select { font: inherit; color: var(--fg); background: var(--panel); border: 1px 
 input, textarea { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 #login { display: grid; gap: 10px; max-width: 320px; margin: 40px auto; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 #login label { display: grid; gap: 4px; }
-#console { display: grid; grid-template-columns: 200px 1fr; gap: 16px; }
-#console[hidden], #login[hidden] { display: none; }
+#tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+#tabs button { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+#tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.pane { display: grid; gap: 10px; }
+.pane.split { grid-template-columns: 200px 1fr; gap: 16px; }
+button.secondary { background: transparent; color: var(--accent); }
+td input[type="text"], td input:not([type]) { width: 100%; }
+td.actions { white-space: nowrap; }
+td.actions button { padding: 3px 8px; margin-right: 4px; }
 aside ul { list-style: none; margin: 0; padding: 0; }
 aside li button { width: 100%; text-align: left; margin-bottom: 4px; background: var(--panel); color: var(--fg); border-color: var(--line); }
 .work { display: grid; gap: 8px; min-width: 0; }
@@ -32,6 +39,9 @@ textarea { width: 100%; font-family: ui-monospace, monospace; resize: vertical; 
 .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .bar input { width: 220px; max-width: 100%; }
 .bar input[type="number"] { width: 80px; }
+input[type="checkbox"] { width: auto; margin: 0 4px 0 0; vertical-align: middle; }
+.bar label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 2px; }
+td select { width: auto; min-width: 220px; margin: 0; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 .hint, #status { color: var(--muted); }
 .named { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; background: var(--panel); }
@@ -42,5 +52,8 @@ table { border-collapse: collapse; width: 100%; font-family: ui-monospace, monos
 th, td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 th { position: sticky; top: 0; background: var(--panel); }
 td.null { color: var(--muted); font-style: italic; }
-td.sealed { color: var(--sealed); }
-@media (max-width: 700px) { #console { grid-template-columns: 1fr; } }
+td.sealed, tr.sealed td { color: var(--sealed); }
+tr.sealed-ok td:first-child { color: var(--sealed); }
+aside li button small { color: var(--muted); }
+@media (max-width: 700px) { .pane.split { grid-template-columns: 1fr; } }
+.decrypt label { margin-right: 1em; white-space: nowrap; }

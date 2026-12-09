@@ -1,7 +1,8 @@
 # Threat model
 
 What PolyCipherLite protects, against whom, and what the operator must do.
-Design details are in [ARCHITECTURE.md](ARCHITECTURE.md) (decisions D1-D14).
+Design details are in [ARCHITECTURE.md](ARCHITECTURE.md) and the decisions in
+[docs/decisions/](docs/decisions/).
 Not reviewed by third parties yet.
 
 ## Assets
@@ -16,16 +17,19 @@ Not reviewed by third parties yet.
 |---|---|---|
 | Reads a copy of the files (stolen disk, leaked backup, copied file) | read every byte at rest | No plaintext: file layer (`aeadvfs`) seals every page of the database, WAL and journal; temporary files are encrypted with random keys. Values sealed by `codec` stay sealed even after the file layer is opened. |
 | Writes the files (tampering) | change, move, swap or truncate bytes or pages | Any changed, moved or swapped page fails with `IOERR_DATA`; values moved between rows, columns or tables fail with `ErrTampered`; a changed sealed keyring fails with `ErrWrongKey`. |
-| Writes the files (rollback) | put back older valid pages or files | Detected against the last anchor (`VerifyAnchor`), whole file or single pages. With the continuous anchor (`PCLITE_DB_CONTINUOUS_ANCHOR`, D28) every commit is covered; without it, changes after the last anchor are not. Rolling the whole storage back, anchor included, is undetectable by design and is handled as a declared, audited restore (NON-GOALS). |
+| Writes the files (rollback) | put back older valid pages or files | Detected against the last anchor (`VerifyAnchor`), whole file or single pages. With the continuous anchor (`PCLITE_DB_CONTINUOUS_ANCHOR`, [D28](docs/decisions/D28-continuous-anchor.md)) every commit is covered; without it, changes after the last anchor are not. Rolling the whole storage back, anchor included, is undetectable by design and is handled as a declared, audited restore (NON-GOALS). |
 | Holds an open connection, a dump or a log, without a column's key | run SQL, read dumps | Columns sealed by `codec` stay unreadable; `policy` refuses access without the key (`ErrNoAccess`, audited). |
-| A user with a shared keyring | use the keys they were given | Only the shared purposes; revoking requires rotating and re-encrypting (or, with the future server, revoking the access id: PROPOSALS P9). |
+| A user with a shared keyring | use the keys they were given | Only the shared purposes; revoking requires rotating and re-encrypting; on the server, revoking the access id blocks the user without rotating keys ([D29](docs/decisions/D29-revocation-by-access-id.md)). |
 | Copies the user keyrings of the server | guess passphrases offline | Impossible without the pepper, derived from the server keyring and present only in an open instance (`keyring.WithPepper`). Replacing a user keyring with one sealed without the pepper is refused. |
 | Guesses passphrases online at `/v1/login` | send many logins | Limits per address and per user before Argon2id, a cap on concurrent derivations, same answer and cost for unknown users, every failure audited. |
-| Reads or replays logins at a TLS-terminating proxy | steal user passphrases | One-time exchange bound to the user (D23); each message works once, for one user, for 60 s. Starts are limited per address; a flood from many addresses can fill the 256 pending slots for a minute. |
-| Logged-in user probes tables, columns or the console beyond their grants | map or reach data they should not | Every improper access is a security event; the strike limit ends the user's sessions and blocks logins until an administrator unblocks over the local socket (D24). |
+| Reads or replays logins at a TLS-terminating proxy | steal user passphrases | One-time exchange bound to the user ([D23](docs/decisions/D23-login-exchange.md)); each message works once, for one user, for 60 s. Starts are limited per address; a flood from many addresses can fill the 256 pending slots for a minute. |
+| Logged-in user probes tables, columns or the console beyond their grants | map or reach data they should not | Every improper access is a security event; the strike limit ends the user's sessions and blocks logins until an administrator unblocks over the local socket ([D24](docs/decisions/D24-access-strikes.md)). |
 | Injects script into the web console | steal the session token | Strict CSP (own scripts only, no inline), values written as text, token only in page memory; the page has no more power than the API client it is. |
+| An administrator (grant `admin`) | create tables and users, give roles and the columns users may open | Trusted role: every action audited, refusals are strikes. No key is ever shown or named ([D37](docs/decisions/D37-keys-the-server-manages.md)): a user can receive only the column and table keys of `decrypt` grants, never server or file keys. Give `admin` (and `tables`) to few people. |
 | Query administrator writes a query that returns too much | expose rows or columns to users granted the query | Trusted role, like the console's grants: only `queries` users write queries, every change is audited with its SQL; queries are read-only and can never open a sealed value without the caller's key. |
 | Edits a user's grants file | raise a user's role on a table | The file is authenticated with a key from the server keyring and bound to the user; any change refuses the login and is audited. Keys are still needed to decrypt. |
+| Replaces or edits a user's envelope | give a user other keys, or swap two users' envelopes | The envelope is authenticated with the grants key and bound to the user's name, and sealed to the user's public key: a copied, altered or foreign envelope refuses the login (`auth.envelope`). It holds only that user's keys. |
+| Reads a copy of a database with tables created at run time | get their column keys from `pcl_keys` | Those keys are sealed under a key derived from the server keyring, inside the encrypted file: useless without the server keyring. |
 | A user with the SQL console | run SELECTs | Only the tables with `read`, only reading (`query_only` and an SQLite authorizer); sealed columns open only with the user's keys. Sees plaintext columns, blind indexes and row counts of those tables, as the table routes do. Query text audited. |
 | Reaches the unseal socket | guess the server passphrase | Same user only (file mode 0600 and SO_PEERCRED); growing delay after each failure, up to 5 minutes; every attempt audited. |
 | Reaches the remote unseal routes | guess the passphrase, read it at a proxy, replay a message | Growing delay and audit as for the socket; the passphrase is encrypted to a one-time X25519 key, so a TLS-terminating proxy cannot read it; each exchange is single use and expires in 60 s. Flooding `start` can keep it busy (16 pending) for a minute: the local socket still works. |
@@ -41,7 +45,7 @@ Checked end to end by `server/internal/scenario` (2026-12-03).
 | Administrator with the server keyring passphrase | Everything: creates a user with every key and grant, or reads offline through the library with the server keyring. | — (this passphrase is the master secret; the seal makes it a typed secret) |
 | Administrator with only the unseal socket | Nothing: the socket opens, closes, enables the seal, unblocks and revokes; no op returns data. | Any data |
 | `pclite` with the server keyring passphrase | The file layer: verify, anchor, backup, restore, export, rekey. A plaintext export keeps sealed columns sealed; plain columns come out in clear. | Sealed column values (no command decrypts them) |
-| A user with some grants | The tables of their roles, the columns of their keys; the rest answers `forbidden`, `no_key` or `[encrypted]`, and counts as strikes. | Other tables or columns; their keyring file is useless offline without the instance pepper, and even with it holds no file key |
+| A user with some grants | The tables of their roles, the columns of their `decrypt` grants; the rest answers `forbidden`, `no_key` or `[encrypted]`, and counts as strikes. | Other tables or columns; their keyring file is useless offline without the instance pepper, and even with it holds only their private key, which opens only their own envelope (no file key) |
 | Anyone, with damaged data | Damage is detected, never served: a changed byte stops the opening or the read, a value moved to another row fails to decrypt (`integrity`). A backup checked against its anchor brings the data back (`pclite restore`, or `--replace` over a damaged file, which is kept aside). | Data changed after the last backup, when the file is damaged |
 
 ## Not covered
@@ -88,6 +92,20 @@ Checked end to end by `server/internal/scenario` (2026-12-03).
 
 ## Verification
 
-- Tests with the race detector, fuzzing (`docker compose run --rm fuzz`),
-  golangci-lint, govulncheck, osv-scanner and harpia (README, Development).
+- Tests with the race detector, fuzz targets for every external input
+  (sealed keyrings, sealed values, anchor text, database files; `docker
+  compose run --rm fuzz`), golangci-lint (with gosec), govulncheck and
+  osv-scanner (README, Development).
+- End-to-end recovery scenarios (`server/internal/scenario`) and the trial
+  instance check (`demo-check`).
+- Break-in tests (`server/internal/api/attack_test.go`): thousands of hostile
+  values (quotes, escapes, comments, SQL and template injection, path
+  traversal, control characters) in every input of the API; none logs in,
+  reads data it should not, fails with a 500, echoes the input or shows
+  internals. One passphrase guess costs about 54 ms and 64 MiB per core with
+  the default Argon2id cost (`BenchmarkGuessPassphrase` in `keyring`).
+- New passphrases need 24 characters for the server's secrets and 16 for
+  users ([D34](docs/decisions/D34-passphrase-length.md)).
+- Secret values are compared in constant time; `pclite` and `pclited`
+  disable core dumps and mark themselves non-dumpable (`internal/harden`).
 - Report vulnerabilities as described in [SECURITY.md](SECURITY.md).

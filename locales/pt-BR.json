@@ -1,5 +1,5 @@
 {
-  "usage": "uso: pclite <comando> [opções]\n\ncomandos:\n  keyring init    --keyring ARQUIVO\n  keyring rotate  --keyring ARQUIVO --purpose NOME\n  keyring share   --keyring ARQUIVO --purpose NOME[,NOME] --out ARQUIVO\n  keyring retire  --keyring ARQUIVO --purpose NOME --id N --db ARQUIVO [--policy ARQUIVO --db-purpose NOME]\n  user add        --keyring ARQUIVO --purpose NOME[,NOME] --name USUÁRIO --users DIRETÓRIO [--grant TABELA:read|write|delete,...,sql,queries,query:NOME]\n  user unblock    --socket ARQUIVO --name USUÁRIO\n  user revoke     --socket ARQUIVO --name USUÁRIO\n  passfile        --out ARQUIVO\n  sql             --server URL --user USUÁRIO --query \"SELECT ...\" [--ca ARQUIVO] [--limit N] [--database NOME]\n  unseal          --socket ARQUIVO | --server URL [--ca ARQUIVO]\n  seal            --socket ARQUIVO [--enable]\n  anchor          --keyring ARQUIVO --purpose NOME --db ARQUIVO [--anchor ARQUIVO]\n  verify          --keyring ARQUIVO --purpose NOME --db ARQUIVO [--anchor ARQUIVO]\n  rekey           --keyring ARQUIVO --purpose NOME --db ARQUIVO [--policy ARQUIVO] [--anchor ARQUIVO]\n  backup          --keyring ARQUIVO --purpose NOME --db ARQUIVO --out ARQUIVO\n  restore         --keyring ARQUIVO --purpose NOME --db ARQUIVO --from ARQUIVO [--anchor ARQUIVO] [--replace]\n  export          --keyring ARQUIVO --purpose NOME --db ARQUIVO --out ARQUIVO (--to-purpose NOME [--to-keyring ARQUIVO] | --insecure-plaintext)\n  import          --keyring ARQUIVO --purpose NOME --db ARQUIVO --from ARQUIVO (--from-purpose NOME [--from-keyring ARQUIVO] | --from-plaintext)\n\nopções comuns: --audit ARQUIVO (linhas JSON, padrão stderr), --passphrase-fd N (lê as senhas, uma por linha, do descritor de arquivo N; 0 = stdin)\n",
+  "usage": "uso: pclite <comando> [opções]\n\ncomandos:\n  keyring init    --keyring ARQUIVO\n  keyring rotate  --keyring ARQUIVO --purpose NOME\n  keyring share   --keyring ARQUIVO --purpose NOME[,NOME] --out ARQUIVO\n  keyring retire  --keyring ARQUIVO --purpose NOME --id N --db ARQUIVO [--policy ARQUIVO --db-purpose NOME]\n  user add        --keyring ARQUIVO --name USUÁRIO --users DIRETÓRIO [--grant TABELA:read|write|delete,...,decrypt:TABELA,sql,queries,query:NOME,tables,admin]\n  user unblock    --socket ARQUIVO --name USUÁRIO\n  user revoke     --socket ARQUIVO --name USUÁRIO\n  passfile        --out ARQUIVO\n  sql             --server URL --user USUÁRIO --query \"SELECT ...\" [--ca ARQUIVO] [--limit N] [--database NOME]\n  unseal          --socket ARQUIVO | --server URL [--ca ARQUIVO]\n  seal            --socket ARQUIVO [--enable]\n  anchor          --keyring ARQUIVO --purpose NOME --db ARQUIVO [--anchor ARQUIVO]\n  verify          --keyring ARQUIVO --purpose NOME --db ARQUIVO [--anchor ARQUIVO]\n  rekey           --keyring ARQUIVO --purpose NOME --db ARQUIVO [--policy ARQUIVO] [--anchor ARQUIVO]\n  backup          --keyring ARQUIVO --purpose NOME --db ARQUIVO --out ARQUIVO\n  restore         --keyring ARQUIVO --purpose NOME --db ARQUIVO --from ARQUIVO [--anchor ARQUIVO] [--replace]\n  export          --keyring ARQUIVO --purpose NOME --db ARQUIVO --out ARQUIVO (--to-purpose NOME [--to-keyring ARQUIVO] | --insecure-plaintext)\n  import          --keyring ARQUIVO --purpose NOME --db ARQUIVO --from ARQUIVO (--from-purpose NOME [--from-keyring ARQUIVO] | --from-plaintext)\n\nopções comuns: --audit ARQUIVO (linhas JSON, padrão stderr), --passphrase-fd N (lê as senhas, uma por linha, do descritor de arquivo N; 0 = stdin)\n",
   "err.unknown_command": "comando desconhecido: %s",
   "err.bad_options": "opções inválidas: %v",
   "err.missing_option": "falta a opção obrigatória --%s",
@@ -20,7 +20,7 @@
   "err.grant": "permissão inválida: %s (use tabela:read, tabela:write ou tabela:delete)",
   "err.failed": "a operação falhou: %v",
   "prompt.passphrase": "Senha do keyring: ",
-  "prompt.new_passphrase": "Nova senha: ",
+  "prompt.new_passphrase": "Nova senha (pelo menos %d caracteres): ",
   "prompt.repeat_passphrase": "Repita a senha: ",
   "prompt.other_passphrase": "Senha do outro keyring (%s): ",
   "warn.no_seal": "AVISO: sem selo: esta exportação não está protegida por uma chave de selo.",
@@ -69,5 +69,8 @@
   "ok.revoked": "acesso do usuário %s revogado: sessões encerradas, login recusado (recrie o usuário para dar acesso de novo)",
   "err.unseal.no_access_id": "as permissões deste usuário não têm id de acesso: recrie o usuário para revogar por id",
   "err.restore_in_place": "o banco não pôde ser restaurado no lugar (danificado ou em uso): pare o servidor e rode pclite restore --replace; o arquivo danificado é guardado à parte",
-  "warn.set_aside": "os arquivos do banco danificado foram guardados como %s"
+  "warn.set_aside": "os arquivos do banco danificado foram guardados como %s",
+  "err.passphrase_short": "senha curta demais: pelo menos 24 caracteres para o keyring do servidor, o arquivo de senha e o seal, 16 para usuários",
+  "err.passphrase_long": "senha longa demais: no máximo 512 caracteres",
+  "err.unseal.weak_passphrase": "a nova senha selada é curta demais: pelo menos 24 caracteres"
 }

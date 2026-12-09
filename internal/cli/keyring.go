@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/leecorp-labs/PolyCipherLite/internal/passrule"
 	"github.com/leecorp-labs/PolyCipherLite/keyring"
 )
 
@@ -23,10 +24,16 @@ func (o *opts) passphrase(prompt string) ([]byte, error) {
 	return p, nil
 }
 
-// newPassphrase reads a passphrase twice and checks both match.
-func (o *opts) newPassphrase() ([]byte, error) {
-	p, err := o.passphrase(o.env.Msg.T("prompt.new_passphrase"))
+// newPassphrase reads a new passphrase twice, checks both match and checks
+// its length (passrule.MinServer for the server's secrets, passrule.MinUser
+// for users).
+func (o *opts) newPassphrase(minimum int) ([]byte, error) {
+	p, err := o.passphrase(o.env.Msg.T("prompt.new_passphrase", minimum))
 	if err != nil {
+		return nil, err
+	}
+	if err := passrule.Check(p, minimum); err != nil {
+		clear(p)
 		return nil, err
 	}
 	again, err := o.passphrase(o.env.Msg.T("prompt.repeat_passphrase"))
@@ -109,7 +116,7 @@ func keyringInit(_ context.Context, o *opts) error {
 	if err := refuseExisting(o.keyring); err != nil {
 		return err
 	}
-	pass, err := o.newPassphrase()
+	pass, err := o.newPassphrase(passrule.MinServer)
 	if err != nil {
 		return err
 	}
@@ -166,7 +173,7 @@ func keyringShare(_ context.Context, o *opts) error {
 		return err
 	}
 	defer user.Wipe()
-	userPass, err := o.newPassphrase()
+	userPass, err := o.newPassphrase(passrule.MinUser)
 	if err != nil {
 		return err
 	}
@@ -192,7 +199,7 @@ func passfileCmd(_ context.Context, o *opts) error {
 	if err := refuseExisting(o.out); err != nil {
 		return err
 	}
-	pass, err := o.newPassphrase()
+	pass, err := o.newPassphrase(passrule.MinServer)
 	if err != nil {
 		return err
 	}

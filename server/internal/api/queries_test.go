@@ -75,7 +75,7 @@ func queryWorld(t *testing.T) *world {
 
 const byEmail = `{"name":"by_email","description":"user by e-mail","sql":"SELECT id, email, salary, nickname FROM users WHERE email_idx = :email","index":{"email":"users.email"}}`
 
-// TestNamedQueryLifecycle (PROPOSALS P17): the administrator creates a
+// TestNamedQueryLifecycle (ARCHITECTURE D33): the administrator creates a
 // query; a user granted it runs it with values only, searching an
 // encrypted column through its blind index; columns open with the
 // caller's keys.
@@ -150,4 +150,23 @@ func TestNamedQueryRefusals(t *testing.T) {
 	w.expect(t, call{method: "POST", path: "/v1/queries/by_email/run", token: rita, body: `{"params":{"email":"x","extra":1}}`}, 400, "bad_params")
 	w.expect(t, call{method: "DELETE", path: "/v1/queries/by_email", token: rita}, 403, "forbidden")
 	w.expect(t, call{method: "GET", path: "/v1/queries/by_email", token: sam}, 403, "forbidden")
+}
+
+// TestListTables: the structure of the tables the session may use, with
+// the key each user holds; nothing for a user without a role.
+func TestListTables(t *testing.T) {
+	w := queryWorld(t)
+	quinn, rita := w.login(t, "quinn"), w.login(t, "rita")
+	res := w.expect(t, call{method: "GET", path: "/v1/tables", token: quinn}, 200, "")
+	want := "[map[columns:[map[kind:row_key name:id readable:true searchable:true] " +
+		"map[index:email_idx kind:encrypted name:email readable:true searchable:true] " +
+		"map[kind:encrypted name:salary readable:true searchable:false] " +
+		"map[kind:plain name:nickname readable:true searchable:true]] grant:users name:users role:write]]"
+	if got := fmt.Sprint(res["tables"]); got != want {
+		t.Fatalf("quinn's tables: %s", got)
+	}
+	if res := w.expect(t, call{method: "GET", path: "/v1/tables", token: rita}, 200, ""); fmt.Sprint(res["tables"]) != "[]" {
+		t.Fatalf("rita has no table role: %v", res["tables"])
+	}
+	w.expect(t, call{method: "GET", path: "/v1/db/none/tables", token: quinn}, 404, "unknown_database")
 }

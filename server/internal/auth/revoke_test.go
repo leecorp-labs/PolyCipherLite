@@ -14,7 +14,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
 )
 
-// TestRevoke (PROPOSALS P9): revoking the access id ends the sessions and
+// TestRevoke (ARCHITECTURE D29): revoking the access id ends the sessions and
 // refuses the login, told only to whoever knows the passphrase; a user
 // without an access id cannot be revoked by id.
 func TestRevoke(t *testing.T) {

@@ -172,10 +172,10 @@ func TestEnable(t *testing.T) {
 	}
 	g := gate.New(open, audit.New(f.log), f.clock.now)
 	_ = g.Unseal(context.Background(), []byte("any"), "file", "")
-	if err := g.Enable([]byte("new sealed"), "socket", ""); err != nil {
+	if err := g.Enable([]byte("new sealed passphrase, long enough"), "socket", ""); err != nil {
 		t.Fatal(err)
 	}
-	if stored != "new sealed" || g.Current() != nil || f.closes != 1 {
+	if stored != "new sealed passphrase, long enough" || g.Current() != nil || f.closes != 1 {
 		t.Fatalf("enable: stored=%q open=%v closes=%d", stored, g.Current() != nil, f.closes)
 	}
 	if !bytes.Contains(f.log.Bytes(), []byte(`"event":"seal.enable"`)) {
@@ -191,5 +191,18 @@ func TestSocketEnable(t *testing.T) {
 	}
 	if r := ask(t, path, `{"op":"enable"}`); r["error"] != "bad_request" {
 		t.Fatalf("enable without passphrase: %v", r)
+	}
+}
+
+// TestEnableRefusesShortPassphrase: the socket applies the same length rule
+// as pclite to a new sealed passphrase, and the instance stays open.
+func TestEnableRefusesShortPassphrase(t *testing.T) {
+	f := newFixture(t)
+	if err := f.g.Unseal(context.Background(), []byte("right"), "socket", ""); err != nil {
+		t.Fatal(err)
+	}
+	path := listen(t, f)
+	if r := ask(t, path, `{"op":"enable","passphrase":"twenty-three characters"}`); r["error"] != "weak_passphrase" || f.g.Current() == nil {
+		t.Fatalf("short sealed passphrase: %v", r)
 	}
 }

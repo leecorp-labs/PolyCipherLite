@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"time"
@@ -21,7 +22,7 @@ func decodeJSON(body io.Reader, v any) error {
 	dec.UseNumber()
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errValue, err) // a bad body is the client's error (400), never a 500
 	}
 	if dec.More() {
 		return errValue

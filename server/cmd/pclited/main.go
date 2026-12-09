@@ -15,6 +15,7 @@ import (
 
 	"github.com/leecorp-labs/PolyCipherLite/internal/harden"
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/admin"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/api"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
@@ -149,15 +150,17 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 				return nil, err
 			}
 		}
-		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: cfg.SessionTTL, Audit: log,
+		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: cfg.SessionTTL, Audit: log, Keys: inst.Keyring(),
 			StrikeLimit: cfg.StrikeLimit, StrikeWindow: cfg.StrikeWindow})
 		if err != nil {
 			_ = inst.Close()
 			return nil, err
 		}
+		users := &admin.Users{Dir: cfg.UsersDir, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
 		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(),
 			DefaultName: inst.MainName(), More: inst.Databases(),
-			Close: func() { logins.Close(); _ = inst.Close() },
+			AddTable: inst.AddTable, Users: users,
+			Close: func() { logins.Close(); clear(users.GrantsKey); _ = inst.Close() },
 			Enable: func(newPass []byte) error {
 				if err := inst.PersistSeal(newPass, cfg.KeyringFile); err != nil {
 					return err

@@ -26,6 +26,7 @@ import (
 const (
 	Info      = "pclited/unseal/1" // server unseal
 	LoginInfo = "pclited/login/1"  // user login (bound to the user name)
+	AdminInfo = "pclited/admin/1"  // administration: server or new user passphrase (bound to the operation)
 )
 
 // Message is what the client sends back for session ID.

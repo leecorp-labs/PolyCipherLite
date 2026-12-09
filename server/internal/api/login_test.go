@@ -91,7 +91,7 @@ func TestLoginSessionLogout(t *testing.T) {
 		t.Fatalf("login: %d %v", code, body)
 	}
 	code, body = send(h, call{method: "GET", path: "/v1/session", token: token})
-	if code != 200 || body["user"] != "alice" || fmt.Sprint(body["purposes"]) != "[column:users.email]" {
+	if code != 200 || body["user"] != "alice" || fmt.Sprint(body["decrypt"]) != "[users:email]" {
 		t.Fatalf("session: %d %v", code, body)
 	}
 	if code, _ = send(h, call{method: "POST", path: "/v1/logout", token: token}); code != 204 {

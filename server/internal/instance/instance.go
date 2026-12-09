@@ -2,7 +2,7 @@
 // database and the pepper of user keyrings. Nothing else may run before it:
 // logins (stage 9c) need the pepper, resources (9d) need the database.
 //
-// Without the seal (PROPOSALS P6) the server keyring passphrase comes from a
+// Without the seal (ARCHITECTURE D20) the server keyring passphrase comes from a
 // file readable only by the server user; with the seal it will be typed in.
 package instance
 
@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 
 	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
@@ -47,12 +48,12 @@ type Config struct {
 	DBPurpose      string // file layer purpose in the server keyring
 	AnchorFile     string // optional: anchor the database must match on open
 	// ContinuousAnchorFile, when set, keeps the anchor of every commit
-	// (aeadvfs.StartContinuous, PROPOSALS P4b): the database must match it
+	// (aeadvfs.StartContinuous, ARCHITECTURE D28): the database must match it
 	// on open, and each commit updates it before reaching the disk.
 	ContinuousAnchorFile string
 	PolicyFile           string // optional: JSON policy of the tables served
 	// MainName is the name of the database above in /v1/db/{db} (default
-	// "main"); Databases are the other databases (PROPOSALS P9).
+	// "main"); Databases are the other databases (ARCHITECTURE D30).
 	MainName  string
 	Databases []DatabaseConfig
 }
@@ -60,6 +61,8 @@ type Config struct {
 // Instance is the open state of the server.
 type Instance struct {
 	ring      *keyring.Keyring
+	store     keyring.Wrapper // seals the keys of tables created at run time (D37)
+	mu        sync.Mutex      // serializes changes of the policies
 	main      *database
 	more      map[string]*database
 	pepper    []byte
@@ -90,15 +93,18 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	if inst.grantsKey, err = serverkeys.GrantsKey(ring); err != nil {
 		return inst, err
 	}
+	if inst.store, err = keyStore(ring); err != nil {
+		return inst, err
+	}
 	if err = checkDatabases(c); err != nil {
 		return inst, err
 	}
-	if inst.main, err = openDatabase(ctx, ring, c.mainDatabase(), false, log); err != nil {
+	if inst.main, err = inst.openDatabase(ctx, c.mainDatabase(), false, log); err != nil {
 		return inst, err
 	}
 	inst.more = map[string]*database{}
 	for _, dc := range c.Databases {
-		d, err := openDatabase(ctx, ring, dc, true, log)
+		d, err := inst.openDatabase(ctx, dc, true, log)
 		if err != nil {
 			return inst, fmt.Errorf("database %s: %w", dc.Name, err)
 		}
@@ -106,6 +112,15 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	}
 	inst.ready.Store(true)
 	return inst, nil
+}
+
+func keyStore(ring *keyring.Keyring) (keyring.Wrapper, error) {
+	k, err := serverkeys.KeyStoreKey(ring)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(k)
+	return keyring.NewKeyWrapper(k)
 }
 
 // readPassphrase returns the passphrase given in c, or reads its file,

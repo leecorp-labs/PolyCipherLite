@@ -11,7 +11,6 @@ import (
 	"regexp"
 
 	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
-	"github.com/leecorp-labs/PolyCipherLite/keyring"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
@@ -19,7 +18,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 )
 
-// Many databases in one instance (PROPOSALS P9). Each has its own file, its
+// Many databases in one instance (ARCHITECTURE D30). Each has its own file, its
 // own file purpose in the server keyring, its own policy and anchors. The
 // policy of every database other than the main one has the namespace of
 // its name, so its column and table keys ("column:<db>.<table>.<column>")
@@ -98,7 +97,8 @@ type database struct {
 
 // openDatabase opens, checks and prepares one database; namespaced sets the
 // policy namespace to the database name.
-func openDatabase(ctx context.Context, ring *keyring.Keyring, c DatabaseConfig, namespaced bool, log *audit.Log) (d *database, err error) {
+func (i *Instance) openDatabase(ctx context.Context, c DatabaseConfig, namespaced bool, log *audit.Log) (d *database, err error) {
+	ring := i.ring
 	d = &database{name: c.Name}
 	defer func() {
 		if err != nil {
@@ -109,13 +109,16 @@ func openDatabase(ctx context.Context, ring *keyring.Keyring, c DatabaseConfig, 
 	if d.policy, err = loadPolicy(c.Policy); err != nil {
 		return d, err
 	}
-	if namespaced {
-		if d.policy.Namespace != "" && d.policy.Namespace != c.Name {
-			return d, fmt.Errorf("%w: namespace %q must be the database name %q", ErrPolicyFile, d.policy.Namespace, c.Name)
-		}
-		d.policy.Namespace = c.Name
+	if err = d.namespace(namespaced); err != nil {
+		return d, err
 	}
 	if d.db, d.readDB, err = openDB(ring, c); err != nil {
+		return d, err
+	}
+	if err = d.addStoredTables(ctx); err != nil {
+		return d, err
+	}
+	if err = loadStoredKeys(ctx, d.db, ring, i.store); err != nil { // D37
 		return d, err
 	}
 	if err = checkAnchor(ctx, d.db, c.Anchor); err != nil {
@@ -127,7 +130,33 @@ func openDatabase(ctx context.Context, ring *keyring.Keyring, c DatabaseConfig, 
 	if err = createTables(ctx, d.db, d.policy, ring); err != nil {
 		return d, err
 	}
-	return d, queries.Ensure(ctx, d.db) // named queries (PROPOSALS P17)
+	return d, queries.Ensure(ctx, d.db) // named queries (ARCHITECTURE D33)
+}
+
+// namespace gives the policy of a database other than the main one the
+// namespace of its name (D30).
+func (d *database) namespace(namespaced bool) error {
+	if !namespaced {
+		return nil
+	}
+	if d.policy.Namespace != "" && d.policy.Namespace != d.name {
+		return fmt.Errorf("%w: namespace %q must be the database name %q", ErrPolicyFile, d.policy.Namespace, d.name)
+	}
+	d.policy.Namespace = d.name
+	return nil
+}
+
+// addStoredTables adds the tables created at run time (D35) to the policy.
+func (d *database) addStoredTables(ctx context.Context) error {
+	if err := ensureTablesStore(ctx, d.db); err != nil {
+		return err
+	}
+	stored, err := storedTables(ctx, d.db)
+	if err != nil {
+		return err
+	}
+	d.policy.Tables = append(d.policy.Tables, stored...)
+	return d.policy.Validate()
 }
 
 func (d *database) close() error {

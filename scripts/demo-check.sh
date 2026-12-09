@@ -63,6 +63,17 @@ has "reader sees the e-mail" "$MAIL"
 hasnot "reader does not see the salary" "5000"
 call "reader cannot read the salary column" 403 "$READER" GET "/v1/tables/users/rows/$ID?columns=salary"
 
+call "admin lists the users" 200 "$ADMIN" GET /v1/users
+has "the users list has reader" '"name":"reader"'
+call "reader cannot administer" 403 "$READER" GET /v1/users
+call "the API routes are listed" 200 "$READER" GET /v1/routes
+
+NOTES="notes_$(date +%s)"
+call "admin creates a table, no passphrase" 201 "$ADMIN" POST /v1/tables \
+	"{\"name\":\"$NOTES\",\"row_key\":\"id\",\"columns\":[{\"name\":\"body\",\"encrypted\":true}]}"
+call "admin writes it at once (keys delivered)" 201 "$ADMIN" POST "/v1/tables/$NOTES/rows" '{"id":"n1","body":"secret note"}'
+call "no route lists keys" 404 "$ADMIN" GET /v1/keys
+
 call "admin deletes the row" 204 "$ADMIN" DELETE "/v1/tables/users/rows/$ID"
 call "the web console page is served" 200 "" GET /console/
 call "admin logs out" 204 "$ADMIN" POST /v1/logout

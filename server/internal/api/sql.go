@@ -33,7 +33,7 @@ const (
 
 var (
 	errSQLDenied   = errors.New("api: statement not allowed in the console")
-	errSQLTable    = errors.New("api: table not granted") // also errSQLDenied; a strike (P10)
+	errSQLTable    = errors.New("api: table not granted") // also errSQLDenied; a strike (ARCHITECTURE D24)
 	errSQLMultiple = errors.New("api: one statement per request")
 )
 

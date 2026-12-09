@@ -1,7 +1,7 @@
 # Non-goals
 
 What the project decided **not** to do, each item with date and reason.
-Only maintainers reopen an item.
+Only the maintainers reopen an item.
 
 ## In-file write zones (2026-11-29)
 
@@ -29,8 +29,8 @@ re-anchors in the same call); any partial rollback is still detected.
 
 Making a NULL in an encrypted column indistinguishable from a value.
 
-**Reason:** decided by the user as not relevant: knowing that a field is
-empty reveals no content. NULL is stored as NULL (`policy`, ARCHITECTURE D12),
+**Reason:** not relevant: knowing that a field is
+empty reveals no content. NULL is stored as NULL (`policy`, [D12](docs/decisions/D12-sql-wrapper-with-a-declared-policy-policy.md)),
 which keeps SQL `IS NULL` working.
 
 ## Whole row as one encrypted blob (2026-12-03)
@@ -38,7 +38,7 @@ which keeps SQL `IS NULL` working.
 Sealing a whole row (for example as JSON) into a single encrypted value, so
 the column list and field sizes are hidden.
 
-**Reason:** decided by the user: it leaves the SQL model, where data lives in
+**Reason:** it leaves the SQL model, where data lives in
 fields (columns), not in opaque rows; SQLite could no longer select, filter
 or index anything but the row key. A JSON document that must stay secret is a
 field: store it in one encrypted column (`codec`, `policy` with

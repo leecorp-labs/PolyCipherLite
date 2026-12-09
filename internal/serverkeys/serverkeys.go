@@ -22,7 +22,10 @@ const SealedPurpose = "server:sealed"
 // MarkerFile is the file that tells pclited to start sealed for keyringFile.
 func MarkerFile(keyringFile string) string { return keyringFile + ".sealed" }
 
-const pepperLabel = "pclited/user-keyring-pepper"
+const (
+	pepperLabel   = "pclited/user-keyring-pepper"
+	keyStoreLabel = "pclited/table-keys"
+)
 
 // Errors returned by the package.
 var (
@@ -44,6 +47,19 @@ func Pepper(server *keyring.Keyring) ([]byte, error) {
 		return nil, err
 	}
 	return k.Derive(pepperLabel, keyring.MinPepperSize)
+}
+
+// KeyStoreKey derives the key that seals the keys of tables created at run
+// time, kept in each database (ARCHITECTURE D37).
+func KeyStoreKey(server *keyring.Keyring) ([]byte, error) {
+	k, err := server.Active(PepperPurpose)
+	if errors.Is(err, keyring.ErrUnknownPurpose) {
+		return nil, ErrNoPepperKey
+	}
+	if err != nil {
+		return nil, err
+	}
+	return k.Derive(keyStoreLabel, keyring.KeySize)
 }
 
 // UserFile returns the keyring file of user in dir, or ErrUserName.

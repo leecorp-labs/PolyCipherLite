@@ -15,7 +15,7 @@ import (
 	"github.com/ncruces/go-sqlite3"
 )
 
-// Integrity anchor (PROPOSALS P4, approved 2026-11-29).
+// Integrity anchor (ARCHITECTURE D8, approved 2026-11-29).
 //
 // Every sealed page carries a 16-byte tag that changes whenever the page is
 // written. The anchor is HMAC-SHA-512, keyed from key id 1 of the purpose,

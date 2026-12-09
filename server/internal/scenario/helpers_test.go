@@ -18,6 +18,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/keyring"
 	rootlocales "github.com/leecorp-labs/PolyCipherLite/locales"
 
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/admin"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/api"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
@@ -82,12 +83,13 @@ func (s *site) start(t *testing.T) error {
 	if err != nil {
 		return err
 	}
-	logins, err := auth.New(auth.Config{UsersDir: s.users, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: time.Hour, Audit: log, StrikeLimit: 5})
+	logins, err := auth.New(auth.Config{UsersDir: s.users, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: time.Hour, Audit: log, StrikeLimit: 5, Keys: inst.Keyring()})
 	if err != nil {
 		_ = inst.Close()
 		return err
 	}
-	rt := &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy()}
+	rt := &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(),
+		AddTable: inst.AddTable, Users: &admin.Users{Dir: s.users, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}}
 	texts, _ := locales.Load()
 	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: func() *state.Runtime { return rt }})
 	s.close = func() { logins.Close(); _ = inst.Close() }
@@ -120,11 +122,15 @@ type nopCloser struct{ io.Writer }
 func (nopCloser) Close() error { return nil }
 
 // addUser creates a user with pclite user add (the operator holds the server
-// keyring passphrase).
-func (s *site) addUser(t *testing.T, name, keys, grant string) {
+// keyring passphrase); decrypt lists the columns the user may open
+// ("<table>" or "<table>:<column>", comma separated).
+func (s *site) addUser(t *testing.T, name, decrypt, grant string) {
 	t.Helper()
-	if code, out := s.pclite(t, []string{serverPass, name + " pass", name + " pass"}, "user", "add", "--keyring", s.keyring,
-		"--purpose", keys, "--name", name, "--users", s.users, "--grant", grant); code != 0 {
+	for _, d := range strings.Split(decrypt, ",") {
+		grant += ",decrypt:" + d
+	}
+	if code, out := s.pclite(t, []string{serverPass, name + " passphrase 0001", name + " passphrase 0001"}, "user", "add", "--keyring", s.keyring,
+		"--name", name, "--users", s.users, "--grant", grant); code != 0 {
 		t.Fatalf("user add %s: %s", name, out)
 	}
 }
@@ -145,7 +151,7 @@ func (s *site) call(t *testing.T, method, path, token, body string) (int, map[st
 
 func (s *site) login(t *testing.T, name string) string {
 	t.Helper()
-	code, out := s.call(t, "POST", "/v1/login", "", `{"user":"`+name+`","passphrase":"`+name+` pass"}`)
+	code, out := s.call(t, "POST", "/v1/login", "", `{"user":"`+name+`","passphrase":"`+name+` passphrase 0001"}`)
 	if code != 200 {
 		t.Fatalf("login %s: %d %v", name, code, out)
 	}
@@ -162,7 +168,7 @@ func errCode(out map[string]any) string {
 func seeded(t *testing.T) *site {
 	t.Helper()
 	s := newSite(t)
-	s.addUser(t, "alice", "column:users.email,column:users.salary,column:notes.body", "users:write,notes:write")
+	s.addUser(t, "alice", "users,notes", "users:write,notes:write")
 	if err := s.start(t); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 {
-  "usage": "usage: pclite <command> [options]\n\ncommands:\n  keyring init    --keyring FILE\n  keyring rotate  --keyring FILE --purpose NAME\n  keyring share   --keyring FILE --purpose NAME[,NAME] --out FILE\n  keyring retire  --keyring FILE --purpose NAME --id N --db FILE [--policy FILE --db-purpose NAME]\n  user add        --keyring FILE --purpose NAME[,NAME] --name USER --users DIR [--grant TABLE:read|write|delete,...,sql,queries,query:NAME]\n  user unblock    --socket FILE --name USER\n  user revoke     --socket FILE --name USER\n  passfile        --out FILE\n  sql             --server URL --user USER --query \"SELECT ...\" [--ca FILE] [--limit N] [--database NAME]\n  unseal          --socket FILE | --server URL [--ca FILE]\n  seal            --socket FILE [--enable]\n  anchor          --keyring FILE --purpose NAME --db FILE [--anchor FILE]\n  verify          --keyring FILE --purpose NAME --db FILE [--anchor FILE]\n  rekey           --keyring FILE --purpose NAME --db FILE [--policy FILE] [--anchor FILE]\n  backup          --keyring FILE --purpose NAME --db FILE --out FILE\n  restore         --keyring FILE --purpose NAME --db FILE --from FILE [--anchor FILE] [--replace]\n  export          --keyring FILE --purpose NAME --db FILE --out FILE (--to-purpose NAME [--to-keyring FILE] | --insecure-plaintext)\n  import          --keyring FILE --purpose NAME --db FILE --from FILE (--from-purpose NAME [--from-keyring FILE] | --from-plaintext)\n\ncommon options: --audit FILE (JSON lines, default stderr), --passphrase-fd N (read passphrases, one per line, from file descriptor N; 0 = stdin)\n",
+  "usage": "usage: pclite <command> [options]\n\ncommands:\n  keyring init    --keyring FILE\n  keyring rotate  --keyring FILE --purpose NAME\n  keyring share   --keyring FILE --purpose NAME[,NAME] --out FILE\n  keyring retire  --keyring FILE --purpose NAME --id N --db FILE [--policy FILE --db-purpose NAME]\n  user add        --keyring FILE --name USER --users DIR [--grant TABLE:read|write|delete,...,decrypt:TABLE,sql,queries,query:NAME,tables,admin]\n  user unblock    --socket FILE --name USER\n  user revoke     --socket FILE --name USER\n  passfile        --out FILE\n  sql             --server URL --user USER --query \"SELECT ...\" [--ca FILE] [--limit N] [--database NAME]\n  unseal          --socket FILE | --server URL [--ca FILE]\n  seal            --socket FILE [--enable]\n  anchor          --keyring FILE --purpose NAME --db FILE [--anchor FILE]\n  verify          --keyring FILE --purpose NAME --db FILE [--anchor FILE]\n  rekey           --keyring FILE --purpose NAME --db FILE [--policy FILE] [--anchor FILE]\n  backup          --keyring FILE --purpose NAME --db FILE --out FILE\n  restore         --keyring FILE --purpose NAME --db FILE --from FILE [--anchor FILE] [--replace]\n  export          --keyring FILE --purpose NAME --db FILE --out FILE (--to-purpose NAME [--to-keyring FILE] | --insecure-plaintext)\n  import          --keyring FILE --purpose NAME --db FILE --from FILE (--from-purpose NAME [--from-keyring FILE] | --from-plaintext)\n\ncommon options: --audit FILE (JSON lines, default stderr), --passphrase-fd N (read passphrases, one per line, from file descriptor N; 0 = stdin)\n",
   "err.unknown_command": "unknown command: %s",
   "err.bad_options": "invalid options: %v",
   "err.missing_option": "missing required option --%s",
@@ -20,7 +20,7 @@
   "err.grant": "invalid grant: %s (use table:read, table:write or table:delete)",
   "err.failed": "operation failed: %v",
   "prompt.passphrase": "Keyring passphrase: ",
-  "prompt.new_passphrase": "New passphrase: ",
+  "prompt.new_passphrase": "New passphrase (at least %d characters): ",
   "prompt.repeat_passphrase": "Repeat the passphrase: ",
   "prompt.other_passphrase": "Passphrase of the other keyring (%s): ",
   "warn.no_seal": "WARNING: no seal: this export is not protected by a seal key.",
@@ -69,5 +69,8 @@
   "ok.revoked": "access of user %s revoked: sessions ended, logins refused (recreate the user to give access again)",
   "err.unseal.no_access_id": "this user's grants have no access id: recreate the user to revoke by id",
   "err.restore_in_place": "the database could not be restored in place (damaged or in use): stop the server and run pclite restore --replace; the damaged file is kept aside",
-  "warn.set_aside": "the damaged database files were kept as %s"
+  "warn.set_aside": "the damaged database files were kept as %s",
+  "err.passphrase_short": "passphrase too short: at least 24 characters for the server keyring, its passphrase file and the seal, 16 for users",
+  "err.passphrase_long": "passphrase too long: at most 512 characters",
+  "err.unseal.weak_passphrase": "the new sealed passphrase is too short: at least 24 characters"
 }

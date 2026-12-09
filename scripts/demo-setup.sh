@@ -9,6 +9,11 @@ if [ -z "${DEMO_PASSPHRASE:-}" ]; then
 	echo "demo-setup: set DEMO_PASSPHRASE" >&2
 	exit 1
 fi
+# The server keyring needs at least 24 characters (users 16), at most 512.
+if [ "${#DEMO_PASSPHRASE}" -lt 24 ] || [ "${#DEMO_PASSPHRASE}" -gt 512 ]; then
+	echo "demo-setup: DEMO_PASSPHRASE needs 24 to 512 characters" >&2
+	exit 1
+fi
 if [ -e /data/server.keyring ] || [ -e /data/tls ]; then
 	echo "demo-setup: /data already holds an instance; nothing changed" >&2
 	exit 1
@@ -44,7 +49,7 @@ for purpose in file:app server:pepper column:users.email column:users.salary; do
 done
 pcl 2 passfile --out /data/server.pass
 pcl 3 user add --keyring /data/server.keyring --users /data/users --name admin \
-	--purpose column:users.email,column:users.salary --grant users:delete,sql,queries
+	--grant users:delete,decrypt:users,sql,queries,admin
 pcl 3 user add --keyring /data/server.keyring --users /data/users --name reader \
-	--purpose column:users.email --grant users:read,query:by_email
+	--grant users:read,decrypt:users:email,query:by_email
 echo "demo-setup: ready (users: admin, reader)"

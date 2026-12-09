@@ -16,7 +16,7 @@ import (
 	"sync"
 )
 
-// Continuous anchor (PROPOSALS P4b): an anchor kept for every commit, with
+// Continuous anchor (ARCHITECTURE D28): an anchor kept for every commit, with
 // no window between a commit and its anchor.
 //
 // The anchor is the page count and the sum, modulo 2^256, of

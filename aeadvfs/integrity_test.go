@@ -49,7 +49,7 @@ func TestEveryPageIsAuthenticated(t *testing.T) {
 	t.Logf("%d of %d tampered pages detected (others are not read by the query)", detected, pages)
 }
 
-// TestOldPageVersionIsAccepted documents the open gap of PROPOSALS P4: a page
+// TestOldPageVersionIsAccepted documents the open gap of ARCHITECTURE D8: a page
 // replaced by an older valid version of itself (same offset) is accepted.
 func TestOldPageVersionIsAccepted(t *testing.T) {
 	name, _ := newVFS(t)

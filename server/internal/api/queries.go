@@ -13,7 +13,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 )
 
-// Named queries (PROPOSALS P17). A query administrator (grant "queries")
+// Named queries (ARCHITECTURE D33). A query administrator (grant "queries")
 // writes read-only SQL with ":name" parameters; users granted
 // "query:<name>" run it by name, sending only values. The SQL may read every
 // policy table of its database (the administrator decides what it returns),

@@ -39,7 +39,7 @@ func twoFiles(t *testing.T) (db *sql.DB, dir, mainVFS, salVFS string) {
 	return db, dir, mainVFS, salVFS
 }
 
-// TestAttachJoinsTwoFiles (PROPOSALS P8): a join across two files, each
+// TestAttachJoinsTwoFiles (ARCHITECTURE D31): a join across two files, each
 // sealed with its own key; each file opens alone with its own VFS and is
 // anchored and backed up on its own; neither holds plaintext.
 func TestAttachJoinsTwoFiles(t *testing.T) {

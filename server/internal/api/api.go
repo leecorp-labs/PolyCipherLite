@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
+
+	"github.com/leecorp-labs/PolyCipherLite/internal/unsealx"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
@@ -35,14 +38,24 @@ type Options struct {
 	WebConsole bool
 }
 
-type server struct{ opts Options }
+type server struct {
+	opts      Options
+	adminPool *unsealx.Pool // one-time keys for passphrases sent by administrators (D35, D36)
+	registry  []routeInfo   // every route, for GET /v1/routes
+}
+
+// routeInfo is one method and path of the API.
+type routeInfo struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+}
 
 // New returns the HTTP handler of the API.
 func New(o Options) http.Handler {
 	if o.Current == nil {
 		o.Current = func() *state.Runtime { return nil }
 	}
-	s := &server{opts: o}
+	s := &server{opts: o, adminPool: unsealx.NewPool(60*time.Second, 64, nil)}
 	mux := http.NewServeMux()
 	s.route(mux, "GET", "/healthz", s.health)
 	s.route(mux, "GET", "/readyz", s.ready)
@@ -57,6 +70,7 @@ func New(o Options) http.Handler {
 	if o.Gate != nil {
 		s.routeUnseal(mux)
 	}
+	s.routeAdmin(mux)
 	if o.WebConsole {
 		s.routeConsole(mux)
 	}
@@ -79,6 +93,7 @@ type methodHandler struct {
 func (s *server) routes(mux *http.ServeMux, path string, hs []methodHandler) {
 	allow := make([]string, len(hs))
 	for i, mh := range hs {
+		s.registry = append(s.registry, routeInfo{Method: mh.method, Path: path})
 		mux.HandleFunc(mh.method+" "+path, mh.h)
 		allow[i] = mh.method
 	}

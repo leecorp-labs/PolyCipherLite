@@ -119,14 +119,16 @@ func (s *server) session(w http.ResponseWriter, r *http.Request, rt *state.Runti
 		return
 	}
 	s.reply(w, http.StatusOK, map[string]any{
-		"user":        sess.User,
-		"expires_at":  sess.Expires().UTC().Format(time.RFC3339),
-		"purposes":    sess.Keyring.Purposes(),
-		"tables":      sess.Grants.Tables,
-		"sql":         sess.Grants.SQL,
-		"databases":   databasesOf(rt, sess),
-		"queries":     sess.Grants.Queries,
-		"query_admin": sess.Grants.QueryAdmin,
+		"user":          sess.User,
+		"expires_at":    sess.Expires().UTC().Format(time.RFC3339),
+		"tables":        sess.Grants.Tables,
+		"decrypt":       nonNil(sess.Grants.Decrypt),
+		"sql":           sess.Grants.SQL,
+		"databases":     databasesOf(rt, sess),
+		"queries":       sess.Grants.Queries,
+		"query_admin":   sess.Grants.QueryAdmin,
+		"admin":         sess.Grants.Admin,
+		"create_tables": sess.Grants.Admin || sess.Grants.CreateTables,
 	})
 }
 
@@ -193,4 +195,12 @@ func hasQueryIn(d *state.Database, granted []string) bool {
 		}
 	}
 	return false
+}
+
+// nonNil turns a nil list into an empty one ([] in JSON, never null).
+func nonNil(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
 }

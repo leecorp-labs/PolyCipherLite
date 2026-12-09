@@ -54,7 +54,7 @@ func (x *tool) salaries(kr, dbPath string) string {
 	return pol
 }
 
-// TestRekeyAndRetire (PROPOSALS P3): old keys go only after rekey moved
+// TestRekeyAndRetire (ARCHITECTURE D26): old keys go only after rekey moved
 // every page and value to the active keys; anchor roots never go.
 func TestRekeyAndRetire(t *testing.T) {
 	x := newTool(t)

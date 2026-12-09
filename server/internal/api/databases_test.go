@@ -74,7 +74,7 @@ func salesWorld(t *testing.T) *world {
 	return &world{h: h, log: log}
 }
 
-// TestManyDatabasesAPI (PROPOSALS P9): rows and the console per database,
+// TestManyDatabasesAPI (ARCHITECTURE D30): rows and the console per database,
 // grants as "<db>.<table>", and an unknown database.
 func TestManyDatabasesAPI(t *testing.T) {
 	w := salesWorld(t)

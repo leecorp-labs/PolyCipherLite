@@ -8,7 +8,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/web"
 )
 
-// Web SQL console (PROPOSALS P12): static files and the texts of the page
+// Web SQL console (ARCHITECTURE D27): static files and the texts of the page
 // in the client's language. The page talks to the same /v1 routes as any
 // client, so it gets no extra power; it is served also while sealed (it
 // then shows the not_ready answer of the API).

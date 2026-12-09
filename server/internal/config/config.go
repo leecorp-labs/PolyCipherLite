@@ -27,11 +27,11 @@ type Config struct {
 	DBPurpose      string // file layer purpose, default "file:app"
 	AnchorFile     string // optional anchor checked when the instance opens
 	// ContinuousAnchorFile (PCLITE_DB_CONTINUOUS_ANCHOR): anchor of every
-	// commit, checked on open (PROPOSALS P4b); empty = off.
+	// commit, checked on open (ARCHITECTURE D28); empty = off.
 	ContinuousAnchorFile string
 	// DBName (PCLITE_DB_NAME, default "main") names the database above in
 	// /v1/db/{db}; DatabasesFile (PCLITE_DATABASES_FILE) lists the other
-	// databases of the instance (PROPOSALS P9).
+	// databases of the instance (ARCHITECTURE D30).
 	DBName        string
 	DatabasesFile string
 
@@ -43,11 +43,11 @@ type Config struct {
 	LoginPlaintext bool
 	// StrikeLimit (PCLITE_STRIKE_LIMIT, default 5, 0 = audit only) improper
 	// accesses inside StrikeWindow (PCLITE_STRIKE_WINDOW, default 15m) block
-	// a user (PROPOSALS P10).
+	// a user (ARCHITECTURE D24).
 	StrikeLimit  int
 	StrikeWindow time.Duration
 	// WebConsole (PCLITE_WEB_CONSOLE, default on) serves the web SQL
-	// console under /console/ (PROPOSALS P12).
+	// console under /console/ (ARCHITECTURE D27).
 	WebConsole bool
 }
 

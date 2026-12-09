@@ -33,21 +33,47 @@ var (
 const grantsLabel = "pclited/grants-mac"
 
 // Grants are the table roles of one user. What the user can decrypt is
-// decided separately, by the keys in the user keyring.
+// decided separately (Decrypt), and delivered as keys in the user's
+// envelope (ARCHITECTURE D37).
 type Grants struct {
 	User   string            `json:"user"`
 	Tables map[string]string `json:"tables"` // table → role
 	// SQL opens the read-only SQL console, limited to the tables with read.
 	SQL bool `json:"sql,omitempty"`
-	// ID is the access id of this user in this instance (PROPOSALS P9):
+	// ID is the access id of this user in this instance (ARCHITECTURE D29):
 	// revoking it blocks the user without rotating keys. A user created
 	// again gets a new id. Empty in grants files made before it existed.
 	ID string `json:"id,omitempty"`
 	// QueryAdmin creates, changes and deletes named queries, and runs them
-	// all (PROPOSALS P17); Queries are the named queries the user may run,
+	// all (ARCHITECTURE D33); Queries are the named queries the user may run,
 	// "<name>" in the main database and "<db>.<name>" in the others.
 	QueryAdmin bool     `json:"query_admin,omitempty"`
 	Queries    []string `json:"queries,omitempty"`
+	// Admin administers the instance (ARCHITECTURE D35, D36): creates
+	// tables and users, changes grants, unblocks and revokes.
+	Admin bool `json:"admin,omitempty"`
+	// CreateTables lets the user create tables; the creator gets the
+	// delete role and the keys of each table it creates (D37).
+	CreateTables bool `json:"create_tables,omitempty"`
+	// Decrypt are the encrypted columns the user may open: "<table>" for
+	// all of a table's, "<table>:<column>" for one ("<db>.<table>" outside
+	// the main database). Their keys go in the user's envelope.
+	Decrypt []string `json:"decrypt,omitempty"`
+	// PublicKey is the X25519 public key of the user keyring, which the
+	// envelope is sealed to. Empty for users made before D37 until their
+	// next login.
+	PublicKey []byte `json:"public_key,omitempty"`
+}
+
+// CanDecrypt reports whether the grants let the user open the encrypted
+// columns of table.
+func (g Grants) CanDecrypt(table string) bool {
+	for _, t := range g.Decrypt {
+		if t == table {
+			return true
+		}
+	}
+	return false
 }
 
 // CanRun reports whether the grants allow running the named query key.

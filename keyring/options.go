@@ -10,6 +10,7 @@ const (
 	EventOpen   EventKind = "open"   // a sealed keyring was opened
 	EventShare  EventKind = "share"  // the keys of a purpose were copied into another keyring
 	EventRetire EventKind = "retire" // an old data key was removed from a purpose
+	EventImport EventKind = "import" // the keys of a purpose were copied in from another keyring
 )
 
 // Event describes one keyring action, successful or not. It never carries key

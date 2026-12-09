@@ -130,7 +130,7 @@ func TestSealEnableCommand(t *testing.T) {
 	sock := fakeSocket(t)
 	x := newTool(t)
 	x.lang = "pt-BR"
-	x.mustRun([]string{"novo selo", "novo selo"}, "seal", "--socket", sock, "--enable")
+	x.mustRun([]string{"novo selo com tamanho suficiente", "novo selo com tamanho suficiente"}, "seal", "--socket", sock, "--enable")
 	if !strings.Contains(x.out.String(), "selo habilitado de vez") {
 		t.Fatalf("output: %q", x.out.String())
 	}

@@ -14,7 +14,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 )
 
-// Revocation by access id (PROPOSALS P9). Each user's grants carry an access
+// Revocation by access id (ARCHITECTURE D29). Each user's grants carry an access
 // id for this instance; Revoke appends it to <users>/revoked.list, ends the
 // user's sessions, and from then on the login is refused before a session
 // exists, without rotating any key. Recreating the user (new grants file)
@@ -89,3 +89,6 @@ func (s *Service) revoked(id string) bool {
 	}
 	return false
 }
+
+// Revoked reports whether the access id is revoked (D29).
+func (s *Service) Revoked(id string) bool { return id != "" && s.revoked(id) }

@@ -1,6 +1,7 @@
 // Package auth logs users in: the user's passphrase, combined with the
-// instance pepper, opens the user's keyring, which becomes a session held
-// only in memory. Limits run before the expensive key derivation, unknown
+// instance pepper, opens the user's keyring, whose private key opens the
+// user's envelope of table keys (ARCHITECTURE D37), which becomes a session
+// held only in memory. Limits run before the expensive key derivation, unknown
 // users cost the same work and get the same answer as wrong passphrases,
 // and every attempt is audited.
 package auth
@@ -38,13 +39,17 @@ type Config struct {
 	Audit     *audit.Log
 	Now       func() time.Time // clock, for tests; nil means time.Now
 	// StrikeLimit improper accesses inside StrikeWindow block the user
-	// (P10); 0 only audits the strikes. StrikeWindow 0 means 15 minutes.
+	// (ARCHITECTURE D24); 0 only audits the strikes. StrikeWindow 0 means 15 minutes.
 	StrikeLimit  int
 	StrikeWindow time.Duration
 	// Cost is the Argon2id cost of the decoy keyring used for unknown users;
 	// it must match the cost of real user keyrings (default: the keyring
 	// default, which pclite user add uses).
 	Cost *keyring.Argon2Params
+	// Keys is the server keyring: a user made before D37 gets, at its first
+	// login, an envelope with the keys of the tables it may decrypt from
+	// here (nil: from the keys its old keyring held).
+	Keys *keyring.Keyring
 }
 
 // Service is safe for concurrent use.
@@ -124,7 +129,12 @@ func (s *Service) Login(user string, passphrase []byte, remote string) (token st
 		r.Wipe()
 		return "", nil, ErrBlocked
 	}
-	return s.sessions.add(user, r, grants, now)
+	keys, err := s.sessionKeys(user, r, passphrase, &grants, remote)
+	if err != nil {
+		s.audit("auth.envelope", user, remote, err) // altered envelope: a security event of its own
+		return "", nil, ErrBadLogin
+	}
+	return s.sessions.add(user, keys, grants, now)
 }
 
 // grants reads the user's grants file; no file means no table role.

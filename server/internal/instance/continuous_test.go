@@ -20,7 +20,7 @@ func copyFile(t *testing.T, from, to string) {
 	write(t, to, raw)
 }
 
-// TestContinuousAnchor (PROPOSALS P4b): every commit updates the anchor
+// TestContinuousAnchor (ARCHITECTURE D28): every commit updates the anchor
 // file; the database reopens; a copy from before the last commit, with no
 // anchor call in between, is refused.
 func TestContinuousAnchor(t *testing.T) {

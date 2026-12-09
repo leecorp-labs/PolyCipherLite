@@ -30,7 +30,7 @@ type session struct {
 }
 
 // sealed reports whether the keyring has the seal enabled (pclited's
-// server:sealed purpose, PROPOSALS P11).
+// server:sealed purpose, ARCHITECTURE D25).
 func (s *session) sealed() bool {
 	_, err := s.ring.ActiveID(serverkeys.SealedPurpose)
 	return err == nil
@@ -188,7 +188,7 @@ func backupCmd(ctx context.Context, o *opts) error {
 	return nil
 }
 
-// sealedBackup (PROPOSALS P11): with the seal enabled the backup is
+// sealedBackup (ARCHITECTURE D25): with the seal enabled the backup is
 // encrypted with the seal key instead of the database key, so restoring it
 // needs the sealed keyring, opened with the sealed passphrase.
 func (o *opts) sealedBackup(ctx context.Context, s *session) error {

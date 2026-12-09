@@ -20,7 +20,7 @@ func withSales(t *testing.T) instance.Config {
 	return c
 }
 
-// TestManyDatabases (PROPOSALS P9): the other databases open with their own
+// TestManyDatabases (ARCHITECTURE D30): the other databases open with their own
 // file purpose, and their policy gets the namespace of their name.
 func TestManyDatabases(t *testing.T) {
 	inst, _, err := open(withSales(t))

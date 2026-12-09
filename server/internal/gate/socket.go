@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/leecorp-labs/PolyCipherLite/internal/passrule"
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
@@ -18,8 +19,8 @@ import (
 // accepts only peers running as the same user as the server. One JSON line
 // per connection: {"op":"unseal","passphrase":"..."}, {"op":"seal"},
 // {"op":"enable","passphrase":"<new sealed passphrase>"},
-// {"op":"unblock","user":"<name>"} (PROPOSALS P10),
-// {"op":"revoke","user":"<name>"} (PROPOSALS P9) or {"op":"status"};
+// {"op":"unblock","user":"<name>"} (ARCHITECTURE D24),
+// {"op":"revoke","user":"<name>"} (ARCHITECTURE D29) or {"op":"status"};
 // the answer is {"ok":true,"open":bool} or
 // {"ok":false,"error":"<code>"}.
 
@@ -130,8 +131,8 @@ func (g *Gate) opUnseal(ctx context.Context, passphrase string) socketReply {
 
 // userOps are the user administration ops of the socket.
 var userOps = map[string]func(*auth.Service, string, string) error{
-	"unblock": (*auth.Service).Unblock, // PROPOSALS P10
-	"revoke":  (*auth.Service).Revoke,  // PROPOSALS P9
+	"unblock": (*auth.Service).Unblock, // ARCHITECTURE D24
+	"revoke":  (*auth.Service).Revoke,  // ARCHITECTURE D29
 }
 
 // opUser runs a user administration op (unblock, revoke; audited by the
@@ -150,27 +151,31 @@ func (g *Gate) opUser(user string, op func(*auth.Service, string, string) error)
 // Code is the stable name of an Unseal error, shared by the socket and the
 // API.
 func Code(err error) string {
-	switch {
-	case errors.Is(err, ErrAlreadyOpen):
-		return "already_open"
-	case errors.Is(err, ErrWait):
-		return "wait"
-	case errors.Is(err, ErrBadPassphrase):
-		return "bad_passphrase"
-	case errors.Is(err, ErrExchange):
-		return "bad_exchange"
-	case errors.Is(err, ErrExchangeBusy):
-		return "busy"
-	case errors.Is(err, ErrNotOpen):
-		return "not_open"
-	case errors.Is(err, auth.ErrNotBlocked):
-		return "not_blocked"
-	case errors.Is(err, auth.ErrNoAccessID):
-		return "no_access_id"
-	case errors.Is(err, serverkeys.ErrUserName):
-		return "bad_request"
+	for _, c := range codes {
+		if errors.Is(err, c.err) {
+			return c.code
+		}
 	}
 	return "unseal_failed"
+}
+
+// codes maps the errors of the gate and of the user operations to the
+// stable names of the socket and the API.
+var codes = []struct {
+	err  error
+	code string
+}{
+	{ErrAlreadyOpen, "already_open"},
+	{ErrWait, "wait"},
+	{ErrBadPassphrase, "bad_passphrase"},
+	{ErrExchange, "bad_exchange"},
+	{ErrExchangeBusy, "busy"},
+	{ErrNotOpen, "not_open"},
+	{passrule.ErrTooShort, "weak_passphrase"},
+	{passrule.ErrTooLong, "weak_passphrase"},
+	{auth.ErrNotBlocked, "not_blocked"},
+	{auth.ErrNoAccessID, "no_access_id"},
+	{serverkeys.ErrUserName, "bad_request"},
 }
 
 // limited stops reading after n bytes.

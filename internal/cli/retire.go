@@ -12,7 +12,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/policy"
 )
 
-// Key retirement (PROPOSALS P3): rekey moves the data to the active keys;
+// Key retirement (ARCHITECTURE D26): rekey moves the data to the active keys;
 // keyring retire removes an old key once nothing uses it.
 
 var (

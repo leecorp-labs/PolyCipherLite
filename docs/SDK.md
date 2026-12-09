@@ -1,0 +1,158 @@
+# PolyCipherLite as a Go library (SDK)
+
+How the library works and how to use it in Go code. To run the server or
+the command-line tool instead, see [USAGE.md](USAGE.md). Design decisions
+and their reasons are in [ARCHITECTURE.md](../ARCHITECTURE.md).
+
+```sh
+go get github.com/leecorp-labs/PolyCipherLite
+```
+
+While the repository is private, `go get` needs your GitHub access and
+`GOPRIVATE=github.com/leecorp-labs/*`.
+
+## How it works
+
+SQLite never sees a key. Encryption happens below it, in the file layer
+(a VFS that seals every page), and above it, in the value layer (columns
+sealed by the application before the SQL). Every key comes from one
+keyring, by purpose.
+
+| Layer | What it protects | Where encryption happens | Package |
+|---|---|---|---|
+| Database file | Whole file, including schema, indexes, free pages, journal and WAL | VFS (page level), in Go | `aeadvfs` |
+| Another file | A table that needs its own file key, in its own attached file | VFS | `aeadvfs` (`Attach`) |
+| Column / cell | Individual values, unreadable even with the database open | Application side, before SQL | `codec` |
+| Declared tables | Which columns are sealed, who holds which key | Application side | `policy` |
+
+The layers are independent and can be combined. File encryption protects the
+database at rest. Value encryption also protects data from whoever holds an
+open connection without the right key.
+
+Purposes name the keys: `file:<db>` for a database file, `column:<table>.<column>`
+for a column, `table:<table>` for a whole table. A user receives only the
+purposes they may use (`keyring.Share`).
+
+## Keyring
+
+```go
+r := keyring.New(keyring.WithObserver(audit)) // audit receives every action
+k, _ := r.Rotate("column:users.email")         // new active key, id 1
+sealed, _ := r.SealWithPassphrase(pass)         // store sealed anywhere
+
+r2, err := keyring.OpenWithPassphrase(sealed, pass) // keyring.ErrWrongKey on a bad passphrase
+old, _ := r2.Lookup("column:users.email", k.ID())   // keys survive rotation
+
+user, _ := r.Share([]string{"column:users.email"})   // a new keyring with some purposes
+_ = r.Import(other, []string{"column:notes.body"})    // copy purposes into an open keyring
+```
+
+## File layer
+
+```go
+r := keyring.New()
+r.Rotate("file:app")                                // key for this database file
+aeadvfs.Register("app", r, "file:app")              // one purpose per database
+db, err := aeadvfs.Open("app.db", "app", func(c *sqlite3.Conn) error {
+	return c.Exec(`PRAGMA journal_mode=WAL; PRAGMA temp_store=memory`)
+})
+// An altered page fails with sqlite3.IOERR_DATA instead of returning data.
+
+a, _ := aeadvfs.ComputeAnchor(ctx, db)  // store outside the database
+err = aeadvfs.VerifyAnchor(ctx, db, a)  // ErrAnchorMismatch after a rollback
+```
+
+Full-text search (FTS5) runs on an encrypted file: register the extension
+on each connection; its index pages are sealed like any other page. It
+indexes plain columns only: a column sealed by `codec` holds ciphertext.
+
+```go
+import "github.com/ncruces/go-sqlite3/ext/fts5"
+
+db, err := aeadvfs.Open("app.db", "app", func(c *sqlite3.Conn) error {
+	if err := c.Exec(`PRAGMA journal_mode=WAL`); err != nil {
+		return err
+	}
+	return fts5.Register(c)
+})
+db.Exec(`CREATE VIRTUAL TABLE notes USING fts5(body)`)
+```
+
+## Another file attached (ATTACH)
+
+A table that needs its own file key lives in its own database file, with
+its own purpose. `ATTACH` adds that file to the connection; its tables are
+then reachable as `sal.<table>`, and one query joins both files, each still
+sealed with its own key:
+
+```go
+aeadvfs.Register("app", r, "file:app")
+aeadvfs.Register("sal", r, "file:sal") // one keyring, two purposes
+db, err := aeadvfs.Open("app.db", "app", func(c *sqlite3.Conn) error {
+	return aeadvfs.Attach(c, "sal", "sal.db", "sal") // on every connection
+})
+// SELECT p.name, s.amount FROM people p JOIN sal.salaries s ON s.person = p.id
+```
+
+Anchor, back up and restore each file on its own (open `sal.db` with the
+`sal` VFS, or `pclite ... --db sal.db --purpose file:sal`).
+
+## Backup and restore
+
+A rollback of the whole storage is accepted only as a declared restore:
+
+```go
+opts := aeadvfs.BackupOptions{VFS: "app", Audit: audit}
+b, err := aeadvfs.Backup(ctx, db, "app-backup.db", opts) // keep b with the backup
+
+a, err := aeadvfs.Restore(ctx, db, "app-backup.db", b, opts)
+// Refuses a tampered, swapped or missing backup and leaves db unchanged.
+// On success, store a: it replaces the previous anchor of db.
+```
+
+## Export and import
+
+```go
+// Re-key: copy into a file sealed by another registration (another purpose).
+a, err := aeadvfs.Export(ctx, db, "app-v2.db", aeadvfs.ExportOptions{To: "app-v2", Audit: audit})
+// Bring an existing plain SQLite file in (the source is not modified).
+a, err = aeadvfs.Import(ctx, db, "legacy.db", "", audit)
+```
+
+## Column and cell encryption
+
+```go
+r.Rotate(codec.Purpose("users", "email"))
+email, _ := codec.NewColumn(r, "users", "email")
+
+sealed, _ := email.Encrypt([]byte("alice@example.com"), []byte(id)) // bound to row id
+idx, _ := email.BlindIndex([]byte("alice@example.com"))            // for WHERE email_idx = ?
+plain, err := email.Decrypt(sealed, []byte(id))                    // codec.ErrTampered if moved or altered
+```
+
+A whole table under one key:
+
+```go
+r.Rotate(codec.TablePurpose("patients"))
+patients, _ := codec.NewTable(r, "patients")
+diagnosis, _ := patients.Column("diagnosis") // same key, own associated data and index
+```
+
+A complete example with SQLite is in [codec/example_test.go](../codec/example_test.go).
+
+## Policy wrapper and per-user access
+
+```go
+p := policy.Policy{Tables: []policy.Table{{
+	Name: "users", RowKey: "id",
+	Columns: []policy.Column{
+		{Name: "email", Encrypted: true, Index: "email_idx"},
+		{Name: "salary", Encrypted: true},
+		{Name: "nickname"},
+	},
+}}}
+support, _ := admin.Share([]string{codec.Purpose("users", "email")}) // this user's keys
+d, _ := policy.New(db, p, support, policy.WithAudit(audit))
+rows, _ := d.FindBy(ctx, "users", "email", "alice@example.com", "email", "nickname")
+_, err := d.Get(ctx, "users", 1, "salary") // policy.ErrNoAccess, audited
+```

@@ -20,7 +20,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/locales"
 )
 
-const adminPass = "admin passphrase"
+const adminPass = "admin passphrase for the tests" // at least passrule.MinServer
 
 type nopCloser struct{ io.Writer }
 
@@ -155,9 +155,9 @@ func TestKeyringCommands(t *testing.T) {
 		t.Fatalf("init over an existing keyring: exit %d %q", code, x.err.String())
 	}
 	user := x.path("user.keyring")
-	x.mustRun([]string{adminPass, "user pass", "user pass"}, "keyring", "share", "--keyring", kr, "--purpose", "column:users.email", "--out", user)
+	x.mustRun([]string{adminPass, "user passphrase 0001", "user passphrase 0001"}, "keyring", "share", "--keyring", kr, "--purpose", "column:users.email", "--out", user)
 	sealed, _ := os.ReadFile(user)
-	r, err := keyring.OpenWithPassphrase(sealed, []byte("user pass"))
+	r, err := keyring.OpenWithPassphrase(sealed, []byte("user passphrase 0001"))
 	if err != nil || len(r.Purposes()) != 1 {
 		t.Fatalf("user keyring: %v %v", r, err)
 	}
@@ -172,7 +172,7 @@ func TestKeyringCommands(t *testing.T) {
 func TestPassphraseErrors(t *testing.T) {
 	x := newTool(t)
 	kr := x.adminKeyring("file:app")
-	if code := x.run([]string{"a", "b"}, "keyring", "init", "--keyring", x.path("other.keyring")); code != 1 || !strings.Contains(x.err.String(), "do not match") {
+	if code := x.run([]string{adminPass, adminPass + "!"}, "keyring", "init", "--keyring", x.path("other.keyring")); code != 1 || !strings.Contains(x.err.String(), "do not match") {
 		t.Fatalf("mismatch: exit %d %q", code, x.err.String())
 	}
 	x.lang = "pt-BR"
@@ -283,9 +283,9 @@ func TestMissingFileIsReported(t *testing.T) {
 func TestPassfile(t *testing.T) {
 	x := newTool(t)
 	out := x.path("server.pass")
-	x.mustRun([]string{"server pass", "server pass"}, "passfile", "--out", out)
+	x.mustRun([]string{"server passphrase for the tests", "server passphrase for the tests"}, "passfile", "--out", out)
 	b, err := os.ReadFile(out)
-	if err != nil || string(b) != "server pass" {
+	if err != nil || string(b) != "server passphrase for the tests" {
 		t.Fatalf("content %q, %v", b, err)
 	}
 	if info, _ := os.Stat(out); info.Mode().Perm() != 0o600 {
@@ -299,19 +299,20 @@ func TestPassfile(t *testing.T) {
 	}
 }
 
-// TestUserAdd: the user keyring holds only the granted purposes and opens
-// with the user's passphrase plus the pepper of the server keyring.
+// TestUserAdd (ARCHITECTURE D37): the user keyring holds only the user's
+// private key and opens with the user's passphrase plus the pepper of the
+// server keyring; the envelope holds the keys of the decrypt grants only.
 func TestUserAdd(t *testing.T) {
 	x := newTool(t)
 	kr := x.adminKeyring("file:app", "server:pepper", "column:users.email", "column:users.salary")
 	users := x.path("users")
-	x.mustRun([]string{adminPass, "alice pass", "alice pass"}, "user", "add", "--keyring", kr,
-		"--purpose", "column:users.email", "--name", "alice", "--users", users, "--grant", "users:write,notes:read")
+	x.mustRun([]string{adminPass, "alice passphrase 0001", "alice passphrase 0001"}, "user", "add", "--keyring", kr,
+		"--name", "alice", "--users", users, "--grant", "users:write,notes:read,decrypt:users:email,tables")
 	sealed, err := os.ReadFile(filepath.Join(users, "alice.keyring"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := keyring.OpenWithPassphrase(sealed, []byte("alice pass")); !errors.Is(err, keyring.ErrPepperRequired) {
+	if _, err := keyring.OpenWithPassphrase(sealed, []byte("alice passphrase 0001")); !errors.Is(err, keyring.ErrPepperRequired) {
 		t.Fatalf("user keyring without pepper: %v", err)
 	}
 	server, _ := keyring.OpenWithPassphrase(mustRead(t, kr), []byte(adminPass))
@@ -319,14 +320,24 @@ func TestUserAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, err := keyring.OpenWithPassphrase(sealed, []byte("alice pass"), keyring.WithPepper(pepper))
-	if err != nil || len(user.Purposes()) != 1 {
+	user, err := keyring.OpenWithPassphrase(sealed, []byte("alice passphrase 0001"), keyring.WithPepper(pepper))
+	if err != nil || strings.Join(user.Purposes(), ",") != serverkeys.UserKeyPurpose {
 		t.Fatalf("user keyring: %v %v", user, err)
 	}
+	checkUserFiles(t, server, user, users)
+}
+
+// checkUserFiles checks alice's grants and envelope.
+func checkUserFiles(t *testing.T, server, user *keyring.Keyring, users string) {
+	t.Helper()
 	gkey, _ := serverkeys.GrantsKey(server)
 	g, err := serverkeys.OpenGrants(gkey, "alice", mustRead(t, filepath.Join(users, "alice.grants")))
-	if err != nil || !g.Allows("users", "write") || !g.Allows("notes", "read") || g.Allows("notes", "write") {
+	if err != nil || !g.Allows("users", "write") || !g.Allows("notes", "read") || g.Allows("notes", "write") || !g.CreateTables {
 		t.Fatalf("grants: %+v %v", g, err)
+	}
+	keys, err := serverkeys.OpenEnvelope(user, gkey, "alice", mustRead(t, filepath.Join(users, "alice.envelope")))
+	if err != nil || strings.Join(keys.Purposes(), ",") != "column:users.email" {
+		t.Fatalf("envelope: %v %v", keys, err)
 	}
 }
 
@@ -334,10 +345,10 @@ func TestUserAddRefusesBadInput(t *testing.T) {
 	x := newTool(t)
 	kr := x.adminKeyring("file:app", "server:pepper")
 	users := x.path("users")
-	if code := x.run(nil, "user", "add", "--keyring", kr, "--purpose", "p", "--name", "../x", "--users", users); code != 2 {
+	if code := x.run(nil, "user", "add", "--keyring", kr, "--name", "../x", "--users", users); code != 2 {
 		t.Fatalf("invalid name: exit %d %q", code, x.err.String())
 	}
-	if code := x.run(nil, "user", "add", "--keyring", kr, "--purpose", "p", "--name", "bob", "--users", users, "--grant", "users:admin"); code != 2 {
+	if code := x.run(nil, "user", "add", "--keyring", kr, "--name", "bob", "--users", users, "--grant", "users:admin"); code != 2 {
 		t.Fatalf("invalid grant: exit %d %q", code, x.err.String())
 	}
 }
@@ -351,7 +362,7 @@ func mustRead(t *testing.T, path string) []byte {
 	return b
 }
 
-// TestSealedBackup (PROPOSALS P11): with the seal enabled the backup uses
+// TestSealedBackup (ARCHITECTURE D25): with the seal enabled the backup uses
 // the seal key, restores only with the sealed keyring, and nothing is
 // exported in plaintext.
 func TestSealedBackup(t *testing.T) {
@@ -441,5 +452,35 @@ func TestRestoreReplaceDamaged(t *testing.T) {
 	}
 	if kept, _ := filepath.Glob(dbPath + ".damaged-*"); len(kept) == 0 {
 		t.Fatal("damaged file not kept")
+	}
+}
+
+// TestPassphraseLength: new passphrases need 24 characters for the server's
+// secrets and 16 for users, at most 512; length counts characters.
+func TestPassphraseLength(t *testing.T) {
+	x := newTool(t)
+	kr := x.path("k.keyring")
+	short := "twenty-three characters" // 23
+	if code := x.run([]string{short, short}, "keyring", "init", "--keyring", kr); code != 1 || !strings.Contains(x.err.String(), "too short") {
+		t.Fatalf("server keyring with %d characters: exit %d %q", len(short), code, x.err.String())
+	}
+	if code := x.run([]string{short, short}, "passfile", "--out", x.path("p")); code != 1 {
+		t.Fatalf("passfile with 23 characters: exit %d", code)
+	}
+	long := strings.Repeat("x", 513)
+	if code := x.run([]string{long, long}, "keyring", "init", "--keyring", kr); code != 1 || !strings.Contains(x.err.String(), "too long") {
+		t.Fatalf("513 characters: exit %d %q", code, x.err.String())
+	}
+	x.mustRun([]string{adminPass, adminPass}, "keyring", "init", "--keyring", kr)
+	x.mustRun([]string{adminPass}, "keyring", "rotate", "--keyring", kr, "--purpose", "server:pepper")
+	add := func(name, pass string) int {
+		return x.run([]string{adminPass, pass, pass}, "user", "add", "--keyring", kr,
+			"--name", name, "--users", x.path("users"))
+	}
+	if code := add("bob", "fifteen chars!!"); code != 1 { // 15
+		t.Fatalf("user passphrase with 15 characters: exit %d", code)
+	}
+	if code := add("carl", "ççççççççççççççç ç"); code != 0 { // 17 characters, more bytes
+		t.Fatalf("user passphrase with 17 accented characters: exit %d %q", code, x.err.String())
 	}
 }

@@ -24,7 +24,7 @@ import (
 // (its ops are status, unseal, seal, enable, unblock and revoke).
 func TestAdminWithPassphraseRecoversEverything(t *testing.T) {
 	s := seeded(t)
-	s.addUser(t, "auditor", "column:users.email,column:users.salary,column:notes.body", "users:read,notes:read,sql")
+	s.addUser(t, "auditor", "users,notes", "users:read,notes:read,sql")
 	auditor := s.login(t, "auditor")
 	code, out := s.call(t, "POST", "/v1/sql", auditor, `{"query":"SELECT u.id, u.email, u.salary FROM users u ORDER BY u.id"}`)
 	if code != 200 || fmt.Sprint(out["rows"]) != "[[u1 ana@example.com 5000] [u2 bia@example.com 7000]]" {
@@ -102,7 +102,7 @@ func TestPcliteOpensTheFileButNotTheValues(t *testing.T) {
 // neither the file key nor other keys.
 func TestUserGetsOnlyTheirGrantsAndKeys(t *testing.T) {
 	s := seeded(t)
-	s.addUser(t, "bob", "column:users.email", "users:read,sql")
+	s.addUser(t, "bob", "users:email", "users:read,sql")
 	bob := s.login(t, "bob")
 	if out := s.expect(t, req{"GET", "/v1/tables/users/rows/u1?columns=email,nickname", bob, ""}, 200, ""); out["email"] != "ana@example.com" {
 		t.Fatalf("own key: %v", out)
@@ -121,20 +121,30 @@ func checkStolenUserKeyring(t *testing.T, s *site) {
 	t.Helper()
 	path, _ := serverkeys.UserFile(s.users, "bob")
 	sealed, _ := os.ReadFile(path)
-	if _, err := keyring.OpenWithPassphrase(sealed, []byte("bob pass")); err == nil {
+	if _, err := keyring.OpenWithPassphrase(sealed, []byte("bob passphrase 0001")); err == nil {
 		t.Fatal("user keyring opened without the pepper")
 	}
 	server, _ := os.ReadFile(s.keyring)
 	r, _ := keyring.OpenWithPassphrase(server, []byte(serverPass))
 	pepper, _ := serverkeys.Pepper(r)
-	u, err := keyring.OpenWithPassphrase(sealed, []byte("bob pass"), keyring.WithPepper(pepper))
+	u, err := keyring.OpenWithPassphrase(sealed, []byte("bob passphrase 0001"), keyring.WithPepper(pepper))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(u.Purposes(), ","); got != "column:users.email" {
+	if got := strings.Join(u.Purposes(), ","); got != serverkeys.UserKeyPurpose {
 		t.Errorf("user keyring holds %s", got)
 	}
-	if err := aeadvfs.Register("scenario-bob", u, "file:app"); !errors.Is(err, keyring.ErrUnknownPurpose) {
-		t.Errorf("user keyring opens the file: %v", err)
+	gkey, _ := serverkeys.GrantsKey(r)
+	epath, _ := serverkeys.EnvelopeFile(s.users, "bob")
+	data, _ := os.ReadFile(epath)
+	keys, err := serverkeys.OpenEnvelope(u, gkey, "bob", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(keys.Purposes(), ","); got != "column:users.email" {
+		t.Errorf("user envelope holds %s", got)
+	}
+	if err := aeadvfs.Register("scenario-bob", keys, "file:app"); !errors.Is(err, keyring.ErrUnknownPurpose) {
+		t.Errorf("user keys open the file: %v", err)
 	}
 }

@@ -25,7 +25,7 @@ const (
 )
 
 // The routes exist twice: under /v1/ for the default database and under
-// /v1/db/{db}/ for any database of the instance (PROPOSALS P9).
+// /v1/db/{db}/ for any database of the instance (ARCHITECTURE D30).
 func (s *server) routeTables(mux *http.ServeMux) {
 	for _, base := range []string{"/v1", "/v1/db/{db}"} {
 		s.routes(mux, base+"/tables/{table}/rows/{key}", []methodHandler{
@@ -118,7 +118,7 @@ func (s *server) record(r *http.Request, sess *auth.Session, a access) {
 	s.opts.Audit.Write(rec)
 }
 
-// strike counts an improper access of the session's user (PROPOSALS P10):
+// strike counts an improper access of the session's user (ARCHITECTURE D24):
 // a role or a key the user lacks. Enough strikes block the user.
 func (s *server) strike(r *http.Request, sess *auth.Session, detail string) {
 	if rt := s.opts.Current(); rt != nil && rt.Auth != nil {

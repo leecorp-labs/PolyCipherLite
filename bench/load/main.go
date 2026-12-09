@@ -1,4 +1,4 @@
-// Command load is the load test of PolyCipherLite (PROPOSALS P14): the same
+// Command load is the load test of PolyCipherLite (ARCHITECTURE D32): the same
 // workloads on plain SQLite (ncruces), on the stock ncruces Adiantum VFS, on
 // this project's file layer (aeadvfs) and on the file layer plus sealed
 // columns (policy). It prints operations per second. Run it through Compose:

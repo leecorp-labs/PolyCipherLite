@@ -10,7 +10,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/codec"
 )
 
-// Key retirement support (PROPOSALS P3): count the sealed cells per key id,
+// Key retirement support (ARCHITECTURE D26): count the sealed cells per key id,
 // re-encrypt them with the active keys, and check that a key can go.
 
 // Errors of CheckRetire.

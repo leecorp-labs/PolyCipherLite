@@ -44,6 +44,9 @@ var (
 	// ErrPepperRequired means the keyring was sealed with a pepper and none
 	// was given (WithPepper).
 	ErrPepperRequired = errors.New("keyring: pepper required")
+	// ErrPurposeExists means Import was asked for a purpose the keyring
+	// already holds.
+	ErrPurposeExists = errors.New("keyring: purpose exists")
 )
 
 // purposeSyntax: lowercase ASCII, digits and ". _ : -", up to 128 bytes.
@@ -138,7 +141,7 @@ func (r *Keyring) ActiveID(purpose string) (uint32, error) {
 	return pk.active, nil
 }
 
-// Retire removes the old key id from purpose (PROPOSALS P3), so data
+// Retire removes the old key id from purpose (ARCHITECTURE D26), so data
 // sealed with it can no longer be opened with this keyring. The active key
 // cannot be retired. The keyring cannot know whether data still uses the
 // key: check first (aeadvfs.KeyUsage, policy.DB.CheckRetire) and re-encrypt
@@ -216,6 +219,39 @@ func (r *Keyring) copyPurposes(out *Keyring, purposes []string) ([]Event, error)
 		events = append(events, Event{Kind: EventShare, Purpose: p, KeyID: pk.active})
 	}
 	return events, nil
+}
+
+// Import copies the given purposes of src, with all their keys, into this
+// keyring, for example keys kept elsewhere into an open keyring. It refuses
+// a purpose this keyring already holds and changes nothing on any error.
+// Every purpose imported (or refused) is reported to this keyring's
+// observer as EventImport.
+func (r *Keyring) Import(src *Keyring, purposes []string) (err error) {
+	defer func() {
+		for _, p := range purposes {
+			r.emit(Event{Kind: EventImport, Purpose: p, Err: err})
+		}
+	}()
+	if src == r {
+		return ErrPurposeExists
+	}
+	tmp, err := src.Share(purposes)
+	if err != nil {
+		return err
+	}
+	defer tmp.Wipe()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range purposes {
+		if r.purposes[p] != nil {
+			return ErrPurposeExists
+		}
+	}
+	for p, pk := range tmp.purposes {
+		r.purposes[p] = pk
+	}
+	tmp.purposes = map[string]*purposeKeys{} // moved, not wiped
+	return nil
 }
 
 // Purposes returns the purposes of the keyring, sorted.

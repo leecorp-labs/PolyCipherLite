@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/leecorp-labs/PolyCipherLite/internal/passrule"
 	"github.com/leecorp-labs/PolyCipherLite/internal/unsealx"
 	"github.com/leecorp-labs/PolyCipherLite/keyring"
 
@@ -109,6 +110,9 @@ func (g *Gate) Enable(passphrase []byte, channel, remote string) (err error) {
 	rt := g.cur.Load()
 	if rt == nil {
 		return ErrNotOpen
+	}
+	if err := passrule.Check(passphrase, passrule.MinServer); err != nil {
+		return err // whoever talks to the socket directly gets the same rule as pclite
 	}
 	if rt.Enable == nil {
 		return errors.New("gate: enabling the seal is not supported")

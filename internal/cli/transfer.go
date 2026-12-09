@@ -20,7 +20,7 @@ func (o *opts) checkSide(purposeFlag, plaintextFlag string) error {
 }
 
 // errPlaintextSealed: with the seal enabled nothing leaves in plaintext
-// (PROPOSALS P11).
+// (ARCHITECTURE D25).
 var errPlaintextSealed = errors.New("pclite: the seal is enabled; plaintext export refused")
 
 func exportCmd(ctx context.Context, o *opts) error {

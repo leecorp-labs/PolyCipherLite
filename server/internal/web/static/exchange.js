@@ -4,6 +4,7 @@
 // internal/unsealx (SealFor / OpenFor) of the Go server.
 
 export const LOGIN_INFO = "pclited/login/1";
+export const ADMIN_INFO = "pclited/admin/1"; // server or new user passphrase sent by an administrator
 
 const utf8 = new TextEncoder();
 

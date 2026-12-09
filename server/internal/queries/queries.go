@@ -1,4 +1,4 @@
-// Package queries stores the named queries of a database (PROPOSALS P17):
+// Package queries stores the named queries of a database (ARCHITECTURE D33):
 // SQL written by an administrator, which clients run by name, sending only
 // values. They live in the table pcl_queries of the database itself, so
 // they are sealed, anchored and backed up with it, and each database has

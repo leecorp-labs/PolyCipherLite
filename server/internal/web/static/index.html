@@ -25,6 +25,13 @@
   </form>
 
   <section id="console" hidden>
+    <nav id="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="sql" aria-selected="true" data-t="web.tab_sql"></button>
+      <button type="button" role="tab" data-tab="tables" class="tables-only" hidden data-t="web.tab_tables"></button>
+      <button type="button" role="tab" data-tab="users" class="admin-only" hidden data-t="web.tab_users"></button>
+      <button type="button" role="tab" data-tab="api" data-t="web.tab_api"></button>
+    </nav>
+    <div id="pane-sql" class="pane split">
     <aside>
       <label for="database" data-t="web.database"></label>
       <select id="database"></select>
@@ -48,6 +55,11 @@
         <label><span data-t="web.query_index"></span> <input id="save-index" placeholder="email=users.email"></label>
         <button id="save-query" type="button" data-t="web.save_query"></button>
       </div>
+      <div id="schema" class="named" hidden>
+        <h2 id="schema-title"></h2>
+        <p class="hint" data-t="web.schema_hint"></p>
+        <div class="grid"><table id="schema-cols"></table></div>
+      </div>
       <div id="named" class="named" hidden>
         <h2 id="named-title"></h2>
         <p id="named-desc" class="hint"></p>
@@ -58,6 +70,56 @@
         </div>
       </div>
       <div class="grid"><table id="result"></table></div>
+    </div>
+    </div>
+
+    <div id="pane-tables" class="pane" hidden>
+      <h2 data-t="web.new_table"></h2>
+      <p class="hint" data-t="web.new_table_hint"></p>
+      <div class="bar">
+        <label><span data-t="web.table_name"></span> <input id="nt-name" placeholder="patients"></label>
+        <label><span data-t="web.row_key"></span> <input id="nt-key" value="id"></label>
+        <label><input id="nt-auto" type="checkbox"> <span data-t="web.auto_key"></span></label>
+        <label><input id="nt-tablekey" type="checkbox"> <span data-t="web.table_key"></span></label>
+      </div>
+      <div class="grid"><table id="nt-columns"></table></div>
+      <div class="bar">
+        <button id="nt-add" type="button" class="secondary" data-t="web.add_column"></button>
+      </div>
+      <p class="hint" data-t="web.creator_hint"></p>
+      <div class="bar">
+        <button id="nt-create" type="button" data-t="web.create_table"></button>
+      </div>
+    </div>
+
+    <div id="pane-users" class="pane" hidden>
+      <h2 data-t="web.users"></h2>
+      <div class="grid"><table id="users-list"></table></div>
+      <h2 id="nu-title" data-t="web.new_user"></h2>
+      <div class="bar">
+        <label><span data-t="web.user"></span> <input id="nu-name" placeholder="nurse"></label>
+        <label class="new-only"><span data-t="web.passphrase"></span> <input id="nu-pass" type="password" autocomplete="new-password"></label>
+        <label class="new-only"><span data-t="web.repeat_passphrase"></span> <input id="nu-pass2" type="password" autocomplete="new-password"></label>
+      </div>
+      <p class="hint" data-t="web.roles_hint"></p>
+      <div class="grid"><table id="nu-roles"></table></div>
+      <div class="bar">
+        <label><input id="nu-sql" type="checkbox"> <span data-t="web.grant_sql"></span></label>
+        <label><input id="nu-qadmin" type="checkbox"> <span data-t="web.grant_queries"></span></label>
+        <label><input id="nu-tables" type="checkbox"> <span data-t="web.grant_tables"></span></label>
+        <label><input id="nu-admin" type="checkbox"> <span data-t="web.grant_admin"></span></label>
+        <label><span data-t="web.grant_run"></span> <input id="nu-queries" placeholder="by_email, sales.totals"></label>
+      </div>
+      <div class="bar">
+        <button id="nu-save" type="button" data-t="web.create_user"></button>
+        <button id="nu-cancel" type="button" class="secondary" hidden data-t="web.cancel"></button>
+      </div>
+    </div>
+
+    <div id="pane-api" class="pane" hidden>
+      <h2 data-t="web.api_title"></h2>
+      <p class="hint" data-t="web.api_hint"></p>
+      <div class="grid"><table id="routes"></table></div>
     </div>
   </section>
 </main>

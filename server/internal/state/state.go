@@ -3,11 +3,14 @@
 package state
 
 import (
+	"context"
 	"database/sql"
 	"sort"
+	"sync"
 
 	"github.com/leecorp-labs/PolyCipherLite/policy"
 
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/admin"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
 )
 
@@ -22,9 +25,17 @@ type Runtime struct {
 	ReadDB      *sql.DB
 	Policy      policy.Policy
 	DefaultName string
-	// More are the other databases of the instance, by name (PROPOSALS P9).
+	// More are the other databases of the instance, by name (ARCHITECTURE D30).
 	More  map[string]*Database
 	Close func()
+	// AddTable creates a table at run time (ARCHITECTURE D35, D37) and
+	// returns the new policy of that database; nil when not supported.
+	AddTable func(ctx context.Context, db string, t policy.Table, by string) (policy.Policy, error)
+	// Users administers users through the API (ARCHITECTURE D36); nil when
+	// not supported.
+	Users *admin.Users
+
+	mu sync.RWMutex // guards Policy and the policies of More
 	// Enable enables the seal for good with a new sealed passphrase (it
 	// rewrites the server keyring); the gate closes the instance afterwards.
 	Enable func(passphrase []byte) error
@@ -47,17 +58,40 @@ func (rt *Runtime) Default() string {
 	return rt.DefaultName
 }
 
-// Database returns the database called name ("" = the default one).
+// Database returns the database called name ("" = the default one), with a
+// copy of its current policy.
 func (rt *Runtime) Database(name string) (*Database, bool) {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
 	if name == "" || name == rt.Default() {
 		return &Database{Name: rt.Default(), Default: true, DB: rt.DB, ReadDB: rt.ReadDB, Policy: rt.Policy}, true
 	}
 	d, ok := rt.More[name]
-	return d, ok
+	if !ok {
+		return nil, false
+	}
+	c := *d
+	return &c, true
+}
+
+// SetPolicy replaces the policy of the database called name (a table was
+// created at run time).
+func (rt *Runtime) SetPolicy(name string, p policy.Policy) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if name == "" || name == rt.Default() {
+		rt.Policy = p
+		return
+	}
+	if d, ok := rt.More[name]; ok {
+		d.Policy = p
+	}
 }
 
 // Names lists the databases, the default one first.
 func (rt *Runtime) Names() []string {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
 	out := make([]string, 0, len(rt.More))
 	for n := range rt.More {
 		out = append(out, n)

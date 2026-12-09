@@ -13,7 +13,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 )
 
-// Access strikes (ROADMAP stage 11, PROPOSALS P10). A logged-in user who
+// Access strikes (ROADMAP stage 11, ARCHITECTURE D24). A logged-in user who
 // tries a table, a column or the SQL console without the role or the key
 // gets a strike, audited as a security event. StrikeLimit strikes inside
 // StrikeWindow block the user: every session ends (keys wiped) and logins
@@ -118,3 +118,14 @@ func (s *Service) Unblock(user, channel string) (err error) {
 	}
 	return err
 }
+
+// EndSessions ends every session of user (its grants changed) and returns
+// how many; audited with reason.
+func (s *Service) EndSessions(user, reason string) int {
+	n := s.sessions.removeUser(user)
+	s.write(audit.Record{Event: "auth.sessions_ended", User: user, Detail: reason})
+	return n
+}
+
+// Blocked reports whether user is blocked by strikes (D24).
+func (s *Service) Blocked(user string) bool { return s.isBlocked(user) }

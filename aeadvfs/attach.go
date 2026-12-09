@@ -7,7 +7,7 @@ import (
 	"github.com/ncruces/go-sqlite3"
 )
 
-// Attaching another database file (PROPOSALS P8). The file layer sees pages,
+// Attaching another database file (ARCHITECTURE D31). The file layer sees pages,
 // not tables, so a table that needs its own file key lives in its own
 // database file, registered with its own keyring purpose (Register). ATTACH
 // adds that file to a connection as a second schema: its tables become

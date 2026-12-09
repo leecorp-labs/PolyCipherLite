@@ -71,7 +71,7 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/pclite ./cmd/pclite \
 FROM ${UBI_MICRO} AS ubi
 
 # --- load test -------------------------------------------------------------------
-# PROPOSALS P14: the same workloads on plain SQLite, the stock Adiantum VFS,
+# ARCHITECTURE D32: the same workloads on plain SQLite, the stock Adiantum VFS,
 # aeadvfs and aeadvfs with sealed columns (bench/load). Never shipped.
 FROM source AS loadtest
 RUN go build -o /usr/local/bin/pcl-load ./bench/load

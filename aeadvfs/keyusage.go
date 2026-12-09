@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Key retirement support (PROPOSALS P3). KeyUsage tells which key ids the
+// Key retirement support (ARCHITECTURE D26). KeyUsage tells which key ids the
 // pages of a database still use; Rekey rewrites every page with the active
 // key. Key id 1 can never be retired from a file purpose: it is the root of
 // the anchor key (ComputeAnchor).

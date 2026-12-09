@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
+	"github.com/leecorp-labs/PolyCipherLite/internal/passrule"
 	"github.com/leecorp-labs/PolyCipherLite/keyring"
 	"github.com/leecorp-labs/PolyCipherLite/locales"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
@@ -85,6 +86,8 @@ var knownErrors = []struct {
 	{errPlaintextSealed, "err.plaintext_sealed"},
 	{errAnchorRoot, "err.anchor_root"},
 	{errRestoreInPlace, "err.restore_in_place"},
+	{passrule.ErrTooShort, "err.passphrase_short"},
+	{passrule.ErrTooLong, "err.passphrase_long"},
 	{errUnprovable, "err.unprovable"},
 	{errFileInUse, "err.file_key_in_use"},
 	{policy.ErrKeyInUse, "err.value_key_in_use"},

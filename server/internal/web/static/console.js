@@ -1,9 +1,10 @@
-// Web SQL console of pclited (PROPOSALS P12): login through the one-time
+// Web SQL console of pclited (ARCHITECTURE D27): login through the one-time
 // exchange, the tables the session can read, and read-only queries on
 // POST /v1/sql. The token lives only in this page's memory. Every value is
 // written with textContent, never as HTML.
 
 import { LOGIN_INFO, sealFor } from "./exchange.js";
+import { initAdmin, show } from "./admin.js";
 
 const $ = (id) => document.getElementById(id);
 const lang = navigator.language || "en";
@@ -19,7 +20,7 @@ const t = (key) => texts[key] || key;
 function say(text) { $("message").textContent = text || ""; }
 
 // ApiError carries the server's code and message (already translated).
-class ApiError extends Error {
+class ApiError extends Error { // status: the HTTP status
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 
@@ -82,26 +83,64 @@ async function showSession() {
     o.textContent = d.name;
     return o;
   }));
-  showTables();
+  for (const b of document.querySelectorAll(".admin-only")) b.hidden = !s.admin;
+  for (const b of document.querySelectorAll(".tables-only")) b.hidden = !s.create_tables;
+  selectTab("sql");
+  await showTables();
   await loadQueries();
   $("run").disabled = !s.sql || databases.length === 0;
   say(s.sql ? "" : t("web.no_sql"));
 }
 
-// showTables lists the tables of the selected database.
-function showTables() {
-  const db = databases.find((d) => d.name === $("database").value);
+// showTables lists the tables of the selected database with what the
+// user may do on each (read < write < delete, each includes the previous).
+async function showTables() {
   const list = $("tables");
   list.replaceChildren();
-  for (const [name, role] of Object.entries((db && db.tables) || {})) {
+  $("schema").hidden = true;
+  if (!$("database").value) return;
+  const res = await api("GET", dbPath() + "/tables");
+  for (const table of res.tables || []) {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = name + " (" + role + ")";
-    b.addEventListener("click", () => { $("query").value = "SELECT * FROM " + name + " LIMIT 100"; $("query").focus(); });
+    const name = document.createElement("strong");
+    name.textContent = table.name;
+    const role = document.createElement("small");
+    role.textContent = t("web.role." + table.role);
+    b.append(name, document.createElement("br"), role);
+    b.addEventListener("click", () => showSchema(table));
     const li = document.createElement("li");
     li.append(b);
     list.append(li);
   }
+}
+
+// showSchema shows the columns of a table: kind, blind index and whether
+// the user holds the key; it also puts a first query in the editor.
+function showSchema(table) {
+  $("query").value = "SELECT * FROM " + table.name + " LIMIT 100";
+  $("schema").hidden = false;
+  $("schema-title").textContent = table.name + " — " + t("web.role." + table.role);
+  const head = document.createElement("tr");
+  for (const key of ["web.col_name", "web.col_kind", "web.col_index", "web.col_key"]) {
+    const th = document.createElement("th");
+    th.textContent = t(key);
+    head.append(th);
+  }
+  const rows = table.columns.map((c) => {
+    const tr = document.createElement("tr");
+    const cells = [c.name, t("web.kind_" + c.kind) + (c.auto_increment ? " (" + t("web.auto_increment") + ")" : ""),
+      c.index ? t("web.yes") + " (" + c.index + ")" : (c.kind === "encrypted" ? t("web.no") : "—"),
+      c.kind === "encrypted" ? (c.readable ? t("web.yes") : t("web.no")) : "—"];
+    for (const v of cells) {
+      const td = document.createElement("td");
+      td.textContent = v;
+      tr.append(td);
+    }
+    if (c.kind === "encrypted") tr.className = c.readable ? "sealed-ok" : "sealed";
+    return tr;
+  });
+  $("schema-cols").replaceChildren(head, ...rows);
 }
 
 // dbPath is the API prefix of the selected database.
@@ -254,7 +293,7 @@ async function run() {
 }
 
 function handle(e) {
-  if (e instanceof ApiError && e.status === 401 && token) {
+  if (e instanceof ApiError && e.code === "unauthorized" && token) { // the session ended; other 401s keep it
     signedOut(e.message);
     return;
   }
@@ -279,9 +318,19 @@ $("logout").addEventListener("click", async () => {
   signedOut("");
 });
 
+// selectTab shows one pane of the console.
+function selectTab(tab) {
+  for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  for (const p of document.querySelectorAll(".pane")) p.hidden = p.id !== "pane-" + tab;
+  show(tab).catch(handle);
+}
+
+for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => selectTab(b.dataset.tab));
+initAdmin({ api, t, say, handle, dbPath, refresh: () => showTables() });
+
 $("run").addEventListener("click", run);
 $("database").addEventListener("change", () => {
-  showTables();
+  showTables().catch(handle);
   $("result").replaceChildren();
   $("status").textContent = "";
   loadQueries().catch(handle);

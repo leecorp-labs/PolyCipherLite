@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leecorp-labs/PolyCipherLite/internal/passrule"
 	"github.com/leecorp-labs/PolyCipherLite/internal/unsealx"
 )
 
@@ -56,7 +57,7 @@ func sealCmd(_ context.Context, o *opts) error {
 		o.say("ok.sealed")
 		return nil
 	}
-	pass, err := o.newPassphrase()
+	pass, err := o.newPassphrase(passrule.MinServer)
 	if err != nil {
 		return err
 	}
@@ -152,11 +153,11 @@ func (a *apiClient) sealedPassphrase(ctx context.Context, startPath, info, bind 
 	return map[string]string{"id": m.ID, "public_key": b64(m.PublicKey), "nonce": b64(m.Nonce), "ciphertext": b64(m.Ciphertext)}, nil
 }
 
-// userUnblock lifts the block of a user (PROPOSALS P10) through the local
+// userUnblock lifts the block of a user (ARCHITECTURE D24) through the local
 // socket; pclited audits it.
 func userUnblock(_ context.Context, o *opts) error { return o.userOp("unblock", "ok.unblocked") }
 
-// userRevoke revokes the access id of a user (PROPOSALS P9): the server
+// userRevoke revokes the access id of a user (ARCHITECTURE D29): the server
 // ends the user's sessions and refuses the login from then on.
 func userRevoke(_ context.Context, o *opts) error { return o.userOp("revoke", "ok.revoked") }
 
