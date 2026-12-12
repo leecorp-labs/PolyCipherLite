@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LOGIN_INFO, aad, deriveKey, fromBase64, sealFor } from "../static/exchange.js";
+import { LOGIN_INFO, SETUP_INFO, UNSEAL_INFO, aad, deriveKey, fromBase64, sealFor } from "../static/exchange.js";
 
 const v = JSON.parse(readFileSync(new URL("./vector.json", import.meta.url)));
 const b64url = (b) => Buffer.from(b).toString("base64url");
@@ -35,4 +35,19 @@ test("a message bound to one user does not open for another", async () => {
 test("sealFor round trip with the same derivation", async () => {
   const msg = await sealFor(v.server_public, "round-trip-id", LOGIN_INFO, "carol", "carol pass");
   assert.equal(await openFor(msg, LOGIN_INFO, "carol"), "carol pass");
+});
+
+test("unseal: sealed with no binding for the unseal use, as internal/unsealx.Open reads it", async () => {
+  assert.equal(UNSEAL_INFO, "pclited/unseal/1");
+  const msg = await sealFor(v.server_public, "unseal-id", UNSEAL_INFO, "", "server keyring passphrase");
+  assert.equal(await openFor(msg, UNSEAL_INFO, ""), "server keyring passphrase");
+  await assert.rejects(openFor(msg, LOGIN_INFO, ""));
+});
+
+test("setup: both passphrases sealed together, bound to the administrator name", async () => {
+  assert.equal(SETUP_INFO, "pclited/setup/1");
+  const payload = JSON.stringify({ unseal: "u".repeat(24), admin: "a".repeat(16) });
+  const msg = await sealFor(v.server_public, "setup-id", SETUP_INFO, "admin", payload);
+  assert.equal(await openFor(msg, SETUP_INFO, "admin"), payload);
+  await assert.rejects(openFor(msg, SETUP_INFO, "mallory"));
 });

@@ -33,14 +33,19 @@ docker compose up -d pclited
 ```
 
 The server listens on <https://localhost:8443>. The least you need to know
-about its settings ([.env.example](.env.example) lists all):
+about its settings ([.env.example](.env.example) lists all). Every path
+already has a default under `/data`, in the server itself, with or without
+this Compose file: set one only to put that file somewhere else.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PCLITE_HOST_PORT` | `8443` | port on the host |
-| `PCLITE_TLS_CERT`, `PCLITE_TLS_KEY` | `/data/tls/server.crt`, `server.key` | the server's certificate and key |
+| `PCLITE_SERVER_KEYRING` | `/data/server.keyring` | the server keyring |
+| `PCLITE_DB_PATH` | `/data/app.db` | the database |
+| `PCLITE_TLS_CERT`, `PCLITE_TLS_KEY` | `/data/tls/server.crt`, `/data/tls/server.key` | the server's certificate and key |
 | `PCLITE_TLS_HOSTS` | empty | names and addresses of a self-signed certificate, comma separated |
-| `PCLITE_SERVER_KEYRING`, `PCLITE_DB_PATH` | set by Compose | the server keyring and the database |
+| `PCLITE_SERVER_PASSPHRASE_FILE` | none (Compose: `/data/server.pass`) | the passphrase file that opens the server alone; without it the server starts sealed and waits for the passphrase |
+| `PCLITE_WEB_SETUP` | `off` | `on`: a new instance is set up once from the web console; `off`: only locally with `pclite` |
+| `PCLITE_HOST_PORT` | `8443` | port on the host (Compose) |
 
 It is always TLS 1.3. With a certificate and key in `/data/tls` it uses
 them; without them it makes a self-signed certificate there on its first
@@ -51,6 +56,12 @@ in `PCLITE_TLS_HOSTS`) and logs its fingerprint. To trust it:
 docker compose cp pclited:/data/tls/server.crt server.crt
 curl --cacert server.crt https://localhost:8443/readyz
 ```
+
+For an instance published as a web management interface, skip the
+`pclite` commands: start it with `PCLITE_WEB_SETUP=on` and set it up once at
+<https://localhost:8443/console/setup.html> (unseal passphrase and first
+administrator; the unseal passphrase is never stored, so each restart is
+opened at `/console/unseal.html`).
 
 Sign in at <https://localhost:8443/console/> as `admin` to create tables
 and users. The seal, backups, the API and a throwaway trial instance:

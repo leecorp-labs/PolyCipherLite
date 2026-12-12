@@ -39,6 +39,10 @@ func TestConsoleFiles(t *testing.T) {
 		"/console/console.js":  "text/javascript",
 		"/console/exchange.js": "text/javascript",
 		"/console/console.css": "text/css",
+		"/console/unseal.html": "text/html",
+		"/console/unseal.js":   "text/javascript",
+		"/console/setup.html":  "text/html",
+		"/console/setup.js":    "text/javascript",
 	} {
 		rec := get(h, path, "")
 		csp := rec.Header().Get("Content-Security-Policy")

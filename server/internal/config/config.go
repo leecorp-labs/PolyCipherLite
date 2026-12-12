@@ -26,12 +26,17 @@ type Config struct {
 	// self-signed certificate made when there is none, besides localhost,
 	// 127.0.0.1, ::1 and the host name. pclited never starts without TLS.
 	TLSHosts []string
+	// WebSetup (PCLITE_WEB_SETUP, default off): a new instance (no server
+	// keyring) is set up once from the web console, for an instance
+	// published as a web management interface; off = only with pclite,
+	// locally (ARCHITECTURE D40).
+	WebSetup bool
 
-	KeyringFile    string // server keyring (sealed with a passphrase), required
+	KeyringFile    string // server keyring (sealed with a passphrase), default "/data/server.keyring"
 	PassphraseFile string // its passphrase, mode 0600 (optional: none = start sealed)
 	Seal           bool   // PCLITE_SEAL=on: start sealed, open through the gate
 	UnsealSocket   string // local unseal socket, default "/data/unseal.sock"
-	DBPath         string // database file, required
+	DBPath         string // database file, default "/data/app.db"
 	DBPurpose      string // file layer purpose, default "file:app"
 	AnchorFile     string // optional anchor checked when the instance opens
 	// ContinuousAnchorFile (PCLITE_DB_CONTINUOUS_ANCHOR): anchor of every
@@ -75,7 +80,6 @@ type Reencrypt struct {
 
 // Errors returned by FromEnv.
 var (
-	ErrMissing = errors.New("config: required setting missing")
 	ErrInvalid = errors.New("config: invalid setting")
 )
 
@@ -111,6 +115,9 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.TLSHosts = splitList(getenv("PCLITE_TLS_HOSTS"))
+	if c.WebSetup, err = onOff("PCLITE_WEB_SETUP", getenv("PCLITE_WEB_SETUP"), false); err != nil {
+		return Config{}, err
+	}
 	if c.LoginPlaintext, err = onOff("PCLITE_LOGIN_PLAINTEXT", getenv("PCLITE_LOGIN_PLAINTEXT"), true); err != nil {
 		return Config{}, err
 	}
@@ -129,9 +136,6 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if c.Reencrypt, err = parseReencrypt(getenv); err != nil {
 		return Config{}, err
 	}
-	if err := checkRequired(c); err != nil {
-		return Config{}, err
-	}
 	return c, nil
 }
 
@@ -144,6 +148,12 @@ func defaults(c *Config) {
 	}
 	if c.UsersDir == "" {
 		c.UsersDir = "/data/users"
+	}
+	if c.KeyringFile == "" {
+		c.KeyringFile = "/data/server.keyring"
+	}
+	if c.DBPath == "" {
+		c.DBPath = "/data/app.db"
 	}
 	if c.CertFile == "" {
 		c.CertFile = "/data/tls/server.crt"
@@ -178,21 +188,6 @@ func parseTTL(c *Config, v string) error {
 		return fmt.Errorf("%w: PCLITE_SESSION_TTL=%q (between 1s and 8h)", ErrInvalid, v)
 	}
 	c.SessionTTL = d
-	return nil
-}
-
-// checkRequired fails on the first empty required setting. The passphrase
-// file is optional: without it (or with the seal enabled) the server starts
-// sealed and waits for the typed passphrase.
-func checkRequired(c Config) error {
-	required := map[string]string{
-		"PCLITE_SERVER_KEYRING": c.KeyringFile, "PCLITE_DB_PATH": c.DBPath,
-	}
-	for name, v := range required {
-		if v == "" {
-			return fmt.Errorf("%w: %s", ErrMissing, name)
-		}
-	}
 	return nil
 }
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>pclited</title>
+<link rel="stylesheet" href="console.css">
+<script type="module" src="unseal.js"></script>
+</head>
+<body>
+<header>
+  <h1 data-t="web.title">pclited</h1>
+</header>
+<p id="message" role="status" aria-live="polite"></p>
+
+<main>
+  <form id="unseal" class="card" autocomplete="off" hidden>
+    <h2 data-t="web.unseal_title"></h2>
+    <p class="hint" data-t="web.unseal_hint"></p>
+    <label><span data-t="web.unseal_passphrase"></span> <input id="passphrase" name="passphrase" type="password" required autocomplete="off"></label>
+    <button type="submit" data-t="web.unseal_button"></button>
+  </form>
+  <p id="new" class="card" hidden><span data-t="web.new_notice"></span> <a href="setup.html" data-t="web.setup_link"></a></p>
+  <p id="open" class="card" hidden><span data-t="web.unseal_open"></span> <a href="./" data-t="web.to_console"></a></p>
+</main>
+</body>
+</html>

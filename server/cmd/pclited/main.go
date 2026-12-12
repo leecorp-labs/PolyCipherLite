@@ -26,6 +26,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/setup"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/tlsconf"
 	"github.com/leecorp-labs/PolyCipherLite/server/locales"
@@ -72,6 +73,9 @@ func run() int {
 	g := gate.New(opener(cfg, log, sealed), log, nil)
 	defer g.Seal("shutdown", "")
 	opts := api.Options{Texts: texts, Lang: cfg.Lang, Audit: log, Current: g.Current, Gate: g, LoginPlaintext: cfg.LoginPlaintext, WebConsole: cfg.WebConsole}
+	if key, err := prepareSetup(cfg, g, sealed, &opts, msg); err != nil {
+		return fail(key, err)
+	}
 	if _, err := g.Listen(ctx, cfg.UnsealSocket); err != nil {
 		return fail("log.socket", err)
 	}
@@ -83,9 +87,16 @@ func run() int {
 	}
 	go sweep(g)
 
-	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           api.New(opts),
+	srv := httpServer(cfg.Addr, api.New(opts), tlsCfg)
+	_, _ = fmt.Fprintln(os.Stderr, listening(cfg, msg))
+	log.Write(audit.Record{Event: "server.start", Detail: cfg.Addr})
+	return serve(ctx, srv, log, msg.T("log.stopped"))
+}
+
+func httpServer(addr string, h http.Handler, tlsCfg *tls.Config) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
 		TLSConfig:         tlsCfg,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -93,13 +104,14 @@ func run() int {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 	}
+}
+
+func listening(cfg config.Config, msg translator) string {
 	mtls := ""
 	if cfg.ClientCAFile != "" {
 		mtls = msg.T("log.mtls")
 	}
-	_, _ = fmt.Fprintln(os.Stderr, msg.T("log.listening", cfg.Addr, mtls))
-	log.Write(audit.Record{Event: "server.start", Detail: cfg.Addr})
-	return serve(ctx, srv, log, msg.T("log.stopped"))
+	return msg.T("log.listening", cfg.Addr, mtls)
 }
 
 // sealedAtStart: PCLITE_SEAL=on, or a seal enabled before (marker file), or
@@ -282,4 +294,61 @@ func tlsHosts(cfg config.Config) []string {
 		hosts = append(hosts, h)
 	}
 	return append(hosts, cfg.TLSHosts...)
+}
+
+// prepareSetup handles a new instance (no server keyring yet, D40): with
+// PCLITE_WEB_SETUP it waits, sealed, for its setup from the web console;
+// without it the start is refused. It returns the message key of an error.
+func prepareSetup(cfg config.Config, g *gate.Gate, sealed *atomic.Bool, opts *api.Options, msg translator) (string, error) {
+	if !newInstance(cfg) {
+		return "", nil
+	}
+	if !cfg.WebSetup {
+		return "log.not_set_up", errors.New(cfg.KeyringFile)
+	}
+	sb, err := webSetup(cfg, g)
+	if err != nil {
+		return "log.instance", err
+	}
+	opts.Setup = sb
+	sealed.Store(true) // the new keyring is sealed for good
+	_, _ = fmt.Fprintln(os.Stderr, msg.T("log.web_setup"))
+	return "", nil
+}
+
+// newInstance reports whether there is no server keyring yet.
+func newInstance(cfg config.Config) bool {
+	_, err := os.Lstat(cfg.KeyringFile)
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// setupBackend creates a new instance from the web console, then opens it
+// with the unseal passphrase just chosen (D40).
+type setupBackend struct {
+	inst *setup.Instance
+	gate *gate.Gate
+}
+
+func webSetup(cfg config.Config, g *gate.Gate) (*setupBackend, error) {
+	purposes := []string{cfg.DBPurpose}
+	dbs, err := instance.LoadDatabases(cfg.DatabasesFile)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range dbs {
+		purposes = append(purposes, d.Purpose)
+	}
+	return &setupBackend{inst: &setup.Instance{KeyringFile: cfg.KeyringFile, UsersDir: cfg.UsersDir, FilePurposes: purposes}, gate: g}, nil
+}
+
+func (b *setupBackend) Needed() bool { return b.inst.Needed() }
+
+func (b *setupBackend) Create(ctx context.Context, unsealPass, admin, adminPass []byte, remote string) error {
+	if err := b.inst.Create(unsealPass, admin, adminPass); err != nil {
+		return err
+	}
+	if err := b.gate.Unseal(ctx, unsealPass, "setup", remote); err != nil {
+		return errors.Join(api.ErrSetupOpen, err)
+	}
+	return nil
 }

@@ -5,6 +5,8 @@
 
 export const LOGIN_INFO = "pclited/login/1";
 export const ADMIN_INFO = "pclited/admin/1"; // server or new user passphrase sent by an administrator
+export const UNSEAL_INFO = "pclited/unseal/1"; // server keyring passphrase that opens a sealed instance (no binding)
+export const SETUP_INFO = "pclited/setup/1"; // first setup: unseal and administrator passphrases (bound to the administrator name)
 
 const utf8 = new TextEncoder();
 

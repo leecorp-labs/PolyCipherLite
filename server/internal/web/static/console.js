@@ -37,6 +37,15 @@ async function api(method, path, body) {
   return data;
 }
 
+// showSealed shows, while the instance is sealed, the link to the unseal
+// page, or to the setup page for a new instance set up from the web.
+async function showSealed() {
+  const open = await fetch("/readyz", { cache: "no-store" }).then((r) => r.ok, () => true);
+  const setup = await fetch("/v1/setup", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {}), () => ({}));
+  $("new").hidden = !setup.needed;
+  $("sealed").hidden = open || Boolean(setup.needed);
+}
+
 async function loadTexts() {
   texts = await api("GET", "texts.json");
   document.documentElement.lang = texts["web.lang"] || "en";
@@ -297,6 +306,7 @@ function handle(e) {
     signedOut(e.message);
     return;
   }
+  if (e instanceof ApiError && e.code === "not_ready") showSealed().catch(() => {});
   say(e.message || t("web.error"));
 }
 
@@ -342,4 +352,4 @@ $("query").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); run(); }
 });
 
-loadTexts().catch(handle);
+loadTexts().then(showSealed).catch(handle);

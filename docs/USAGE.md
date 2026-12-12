@@ -55,7 +55,10 @@ docker compose run --rm $V pclite unseal --socket /data/unseal.sock         # op
 ```
 
 While sealed, every route answers `not_ready` and the console cannot sign
-in; `pclite seal --socket ...` closes it again.
+in; `pclite seal --socket ...` closes it again. Instead of `pclite unseal`,
+the page <https://localhost:8443/console/unseal.html> opens it from a
+browser (the sign-in page links to it while sealed): type the server
+keyring passphrase; it travels sealed for a one-time key, never in plain.
 
 **Problems:** `docker compose logs pclited`. Running `demo-check` five times
 in 15 minutes blocks `reader`: each run makes one refused access on purpose
@@ -79,6 +82,18 @@ checks), serves TLS 1.3 (optional mTLS for a reverse proxy), logs users in
 and serves the tables of `PCLITE_POLICY_FILE`. A user needs a grant on the
 table (`read`, `write`, `delete`) and the key of each encrypted column they
 touch.
+
+### Set up an instance from the web
+
+With `PCLITE_WEB_SETUP=on`, a new instance (empty volume) waits for its
+setup at <https://localhost:8443/console/setup.html>: the unseal passphrase
+(24 characters or more) and the first administrator, once
+([D40](decisions/D40-web-setup-of-a-new-instance.md)). The unseal
+passphrase is never stored: after every restart, open the instance at
+`/console/unseal.html`. If it is lost, nothing can be recovered. Set the
+instance up right after publishing it: until then, anyone who reaches the
+page can. Without `PCLITE_WEB_SETUP`, create it with `pclite` as below;
+pclited refuses to start on a new instance and says so.
 
 ### Set up an instance
 

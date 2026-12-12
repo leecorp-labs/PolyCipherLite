@@ -36,11 +36,15 @@ type Options struct {
 	// WebConsole serves the web SQL console under /console/
 	// (PCLITE_WEB_CONSOLE, default on).
 	WebConsole bool
+	// Setup, set with PCLITE_WEB_SETUP on a new instance, serves the first
+	// setup from the web (ARCHITECTURE D40); nil = no setup routes.
+	Setup Setup
 }
 
 type server struct {
 	opts      Options
 	adminPool *unsealx.Pool // one-time keys for passphrases sent by administrators (D35, D36)
+	setupPool *unsealx.Pool // one-time keys for the first setup (D40)
 	registry  []routeInfo   // every route, for GET /v1/routes
 }
 
@@ -55,7 +59,7 @@ func New(o Options) http.Handler {
 	if o.Current == nil {
 		o.Current = func() *state.Runtime { return nil }
 	}
-	s := &server{opts: o, adminPool: unsealx.NewPool(60*time.Second, 64, nil)}
+	s := &server{opts: o, adminPool: unsealx.NewPool(60*time.Second, 64, nil), setupPool: unsealx.NewPool(60*time.Second, 16, nil)}
 	mux := http.NewServeMux()
 	s.route(mux, "GET", "/healthz", s.health)
 	s.route(mux, "GET", "/readyz", s.ready)
@@ -70,6 +74,7 @@ func New(o Options) http.Handler {
 	if o.Gate != nil {
 		s.routeUnseal(mux)
 	}
+	s.routeSetup(mux)
 	s.routeAdmin(mux)
 	if o.WebConsole {
 		s.routeConsole(mux)

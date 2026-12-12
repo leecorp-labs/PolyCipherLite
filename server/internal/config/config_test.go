@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,23 +19,21 @@ func required() map[string]string {
 	}
 }
 
+// TestFromEnv: every path has a default under /data, so pclited starts
+// from its image with no setting at all; the passphrase file has none
+// (without it the server starts sealed).
 func TestFromEnv(t *testing.T) {
-	c, err := config.FromEnv(env(required()))
-	if err != nil || c.Addr != ":8443" || c.ClientCAFile != "" || c.DBPurpose != "file:app" || c.AnchorFile != "" {
-		t.Fatalf("defaults: %+v %v", c, err)
+	c, err := config.FromEnv(env(map[string]string{}))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name := range required() {
-		switch name {
-		case "PCLITE_SERVER_PASSPHRASE_FILE":
-			continue // optional: without it the server starts sealed
-		case "PCLITE_TLS_CERT", "PCLITE_TLS_KEY":
-			continue // default under /data/tls (TestTLSDefaults)
-		}
-		m := required()
-		delete(m, name)
-		if _, err := config.FromEnv(env(m)); !errors.Is(err, config.ErrMissing) {
-			t.Errorf("without %s: %v", name, err)
-		}
+	got := []string{c.Addr, c.ClientCAFile, c.DBPurpose, c.AnchorFile, c.KeyringFile, c.DBPath, c.UsersDir, c.CertFile, c.PassphraseFile}
+	want := []string{":8443", "", "file:app", "", "/data/server.keyring", "/data/app.db", "/data/users", "/data/tls/server.crt", ""}
+	if !slices.Equal(got, want) {
+		t.Fatalf("defaults: %q; want %q", got, want)
+	}
+	if c, err := config.FromEnv(env(required())); err != nil || c.KeyringFile != "s.keyring" || c.DBPath != "app.db" {
+		t.Fatalf("set: %+v %v", c, err)
 	}
 }
 

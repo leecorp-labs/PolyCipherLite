@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-First version, not released yet. Stages 0 to 25 of the
+First version, not released yet. Stages 0 to 26 of the
 [ROADMAP](ROADMAP.md); each links to its decision in
 [docs/decisions/](docs/decisions/).
 
@@ -59,7 +59,8 @@ First version, not released yet. Stages 0 to 25 of the
 - Several databases per instance, each with its own keys, policy and
   anchors.
 - Sealed start: the instance opens only with a typed passphrase (local
-  socket or remote exchange); permanent seal; seal-key backups.
+  socket, remote exchange or the console's unseal page); permanent seal;
+  seal-key backups.
 - Access strikes that block a user, revocation by access id, audit of every
   authentication and administration action.
 - Web console with its own HTML, CSS and JavaScript and a strict CSP; it
@@ -67,6 +68,13 @@ First version, not released yet. Stages 0 to 25 of the
   which of them the user can open.
 - Without a certificate, a self-signed one (900 days) is made on the
   first start (names in `PCLITE_TLS_HOSTS`); pclited always serves TLS.
+- Web setup of a new instance (`PCLITE_WEB_SETUP=on`): the page
+  `/console/setup.html` creates, once, the server keyring under an unseal
+  passphrase that is never stored, and the first administrator; without it,
+  pclited refuses to start on a new instance and says how to create it.
+- Unseal page in the web console (`/console/unseal.html`).
+- Every path of pclited has a default under `/data` (keyring, database,
+  users, certificate), so the image starts with no setting.
 - New passphrases need 24 characters for the server's secrets and 16 for
   users, at most 512.
 - Administration through the API and the web console (grant `admin`):

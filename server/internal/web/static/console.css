@@ -23,6 +23,11 @@ select { font: inherit; color: var(--fg); background: var(--panel); border: 1px 
 input, textarea { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 #login { display: grid; gap: 10px; max-width: 320px; margin: 40px auto; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 #login label { display: grid; gap: 4px; }
+.card { display: grid; gap: 10px; max-width: 420px; margin: 40px auto; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.card label { display: grid; gap: 4px; }
+#sealed, #new { margin: 0; padding: 4px 16px; color: var(--sealed); }
+.notice { margin: 0; padding: 10px 12px; border-left: 3px solid var(--warn); background: var(--bg); }
+a { color: var(--accent); }
 #tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
 #tabs button { background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
 #tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }

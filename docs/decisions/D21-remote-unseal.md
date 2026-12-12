@@ -16,3 +16,7 @@
   speaks the same protocol.
 - Errors: `already_open` 409, `wait` 429, `bad_passphrase` 401,
   `bad_exchange` 400, `busy` 503.
+- Added 2026-12-12: the console page `/console/unseal.html` speaks the same
+  exchange from a browser (WebCrypto X25519, use `pclited/unseal/1`, no
+  binding). It has no plain fallback: a browser without X25519 is told to
+  use `pclite unseal`. The sign-in page links to it while sealed.

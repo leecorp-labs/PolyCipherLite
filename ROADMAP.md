@@ -45,7 +45,8 @@ current stages are validated in use; until then the API may change.
 | 23 | Keys the server manages: no key shown or named, tables created without passphrase (keys in the database), access changed without the user's passphrase (envelopes), grant `tables` | done ([D37](docs/decisions/D37-keys-the-server-manages.md)) |
 | 24 | Key rotation of run-time tables (by an administrator, on revocation, by age) and re-encryption in verified batches, manual or on schedule inside pclited; large test (`rekeytest`) | done ([D38](docs/decisions/D38-key-rotation-of-run-time-tables.md)) |
 | 25 | Key dates in the keyring (`Key.Created`, `OlderThan`) and the file key in use (`aeadvfs.RekeyPages`, temporary copy on disk); file key study | done ([D39](docs/decisions/D39-key-dates-and-the-file-key.md)) |
-| 26 | Web console templates: tables and queries to start from | planned |
+| 26 | Unseal page in the web console; web setup of a new instance (`PCLITE_WEB_SETUP`): unseal passphrase and first administrator, once | done ([D40](docs/decisions/D40-web-setup-of-a-new-instance.md)) |
+| 27 | Web console templates: tables and queries to start from | planned |
 
 ## Next
 
