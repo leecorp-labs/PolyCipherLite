@@ -64,6 +64,7 @@ are in the `tools` profile.
 | `docker compose run --rm --build demo-setup`, `demo-check` | Trial instance and its end-to-end check (see [Try it](#try-it)) |
 | `docker compose run --rm --build rekeytest` | Large re-encryption test: traffic, kills and damage, every value checked (`REKEY_ROWS`, `REKEY_BATCH`, `REKEY_KILLS`) |
 | `docker compose run --rm --build resiliencetest` | Resilience: re-encryption, restore and forced recovery killed at five points, every value checked |
+| `scripts/server-resilience.sh` | Server resilience: a real pclited killed five times during re-encryption (host, Compose only) |
 | `docker compose run --rm --build loadtest` | Load test: plain SQLite vs the encryption layers (`LOAD_SECONDS`, `LOAD_ROWS`, `LOAD_READERS`, `LOAD_ROUNDS`) |
 | `docker compose run --rm --build webtest` | Checks the web console exchange code (Node) against the Go vector |
 | `docker compose run --rm --build lint` | Runs golangci-lint (`golangci.yml`) |

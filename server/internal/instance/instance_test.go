@@ -150,8 +150,14 @@ func TestAnchorOnOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = ok.Close()
-	if _, _, err := open(c); !errors.Is(err, aeadvfs.ErrAnchorMismatch) {
+	if _, _, err := open(c); !errors.Is(err, aeadvfs.ErrAnchorMismatch) || errors.Is(err, aeadvfs.ErrRestoreInterrupted) {
 		t.Fatalf("changed database accepted: %v", err)
+	}
+	// the marker of an interrupted restore explains the mismatch, and the
+	// instance still refuses to open
+	write(t, aeadvfs.RestoringFile(c.AnchorFile), []byte("restore\n"))
+	if _, _, err := open(c); !errors.Is(err, aeadvfs.ErrAnchorMismatch) || !errors.Is(err, aeadvfs.ErrRestoreInterrupted) {
+		t.Fatalf("interrupted restore: %v", err)
 	}
 }
 

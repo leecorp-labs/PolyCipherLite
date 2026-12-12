@@ -52,7 +52,11 @@ the largest cost. Next, each measured against the same baseline:
 - Settings: page cache size per connection, `synchronous=NORMAL` where the
   continuous anchor is off, checkpoint thresholds.
 - Writers: one write connection with a queue that groups commits, readers
-  sized to the cores, more files for parallel writers.
+  sized to the cores, more files for parallel writers. Measured 2026-12-11 in
+  the library (`rekeytest`, no network): with 2 writers at full speed the
+  longest write waited 3 to 7 seconds while the others went on. (Waits of
+  30 to 150 seconds seen through pclited the same day came from TCP
+  retransmissions on the test host's container network, not from SQLite.)
 - A load profile of the API itself (login, routes, console) next to the
   library workloads.
 

@@ -207,7 +207,7 @@ func checkAnchor(ctx context.Context, db *sql.DB, path string) error {
 	if err := want.UnmarshalText(bytes.TrimSpace(text)); err != nil {
 		return err
 	}
-	return aeadvfs.VerifyAnchor(ctx, db, want)
+	return aeadvfs.MismatchCause(aeadvfs.VerifyAnchor(ctx, db, want), path)
 }
 
 // loadPolicy reads and validates the JSON policy (empty path = no tables).

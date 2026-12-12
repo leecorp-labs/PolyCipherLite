@@ -94,6 +94,10 @@ COPY --chown=node:node server/internal/web/testdata ./testdata
 USER node
 CMD ["node", "--test", "testdata/exchange.test.mjs"]
 
+# --- server resilience client (scripts/server-resilience.sh) ------------------
+FROM source AS serverkill-build
+RUN go build -o /out/pcl-serverkill ./bench/serverkill
+
 # --- trial instance -------------------------------------------------------------
 # Prepares a throwaway pclited volume and checks the running server (README,
 # "Try it"). It has a shell and openssl; it is never shipped.
@@ -102,6 +106,7 @@ COPY --from=pclite-build /out/pclite /usr/local/bin/pclite
 COPY --from=pclite-build --chown=65532:65532 /out/data /data
 COPY examples/policy.json /demo/policy.json
 COPY --chmod=755 scripts/demo-setup.sh scripts/demo-check.sh /usr/local/bin/
+COPY --from=serverkill-build /out/pcl-serverkill /usr/local/bin/pcl-serverkill
 USER 65532:65532
 WORKDIR /data
 CMD ["demo-setup.sh"]

@@ -77,6 +77,7 @@ var knownErrors = []struct {
 }{
 	{keyring.ErrWrongKey, "err.wrong_key"},
 	{keyring.ErrUnknownPurpose, "err.unknown_purpose"},
+	{aeadvfs.ErrRestoreInterrupted, "err.restore_interrupted"},
 	{aeadvfs.ErrAnchorMismatch, "err.anchor_mismatch"},
 	{aeadvfs.ErrAnchorBusy, "err.anchor_busy"},
 	{aeadvfs.ErrBackupMismatch, "err.backup_mismatch"},

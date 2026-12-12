@@ -17,6 +17,9 @@ First version, not released yet. Stages 0 to 24 of the
   the file without encryption.
 - `pclite restore --replace`: a recovery run again within the same second
   overwrote the damaged files set aside by the first one.
+- An interrupted restore made `pclite verify` and pclited report a rollback;
+  they still refuse the database, and now say that a restore was
+  interrupted and must run again.
 
 ### Added
 
@@ -75,7 +78,7 @@ First version, not released yet. Stages 0 to 24 of the
 
 **Tools and documentation**
 - Docker Compose services for build, tests, lint, vulnerability checks,
-  fuzzing, benchmarks, a load test, a large re-encryption test, a resilience test, the web
+  fuzzing, benchmarks, a load test, a large re-encryption test, resilience tests of the library, the tool and the server, the web
   console check and a trial instance with an end-to-end check.
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.

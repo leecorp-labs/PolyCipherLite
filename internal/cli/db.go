@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
@@ -153,7 +154,7 @@ func verifyCmd(ctx context.Context, o *opts) error {
 	if err != nil {
 		return err
 	}
-	err = aeadvfs.VerifyAnchor(ctx, s.db, want)
+	err = aeadvfs.MismatchCause(aeadvfs.VerifyAnchor(ctx, s.db, want), o.dbAnchorPath())
 	o.audit.op("verify", o.db, err)
 	if err != nil {
 		return err
@@ -219,28 +220,48 @@ func restoreCmd(ctx context.Context, o *opts) error {
 	if err != nil {
 		return err
 	}
+	// The marker says, until the new anchor is written, that a stale anchor
+	// comes from this restore (aeadvfs.RestoringFile).
+	marker := aeadvfs.RestoringFile(o.dbAnchorPath())
+	if err := replace(marker, []byte("restore from "+o.from+" started "+time.Now().UTC().Format(time.RFC3339)+"\n")); err != nil {
+		return err
+	}
+	changed, err := o.restore(ctx, want)
+	if err == nil || !changed {
+		_ = os.Remove(marker)
+	}
+	return err
+}
+
+// restore runs the restore; changed tells whether the database may differ
+// from what its anchor says.
+func (o *opts) restore(ctx context.Context, want aeadvfs.Anchor) (changed bool, err error) {
 	s, err := o.restoreSession(ctx, want)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer s.close()
-	var a aeadvfs.Anchor
-	if _, statErr := os.Stat(sealedMarker(o.from)); statErr == nil {
-		a, err = o.sealedRestore(ctx, s, want)
-	} else {
-		a, err = aeadvfs.Restore(ctx, s.db, o.from, want, aeadvfs.BackupOptions{VFS: s.vfs, Audit: o.audit.file})
-	}
-	if err != nil && !o.replace && !errors.Is(err, aeadvfs.ErrBackupMismatch) {
-		return fmt.Errorf("%w: %w", errRestoreInPlace, err)
-	}
-	if err != nil {
-		return err
+	a, err := o.restoreInto(ctx, s, want)
+	switch {
+	case errors.Is(err, aeadvfs.ErrBackupMismatch):
+		return o.replace, err // with --replace the files were set aside
+	case err != nil && !o.replace:
+		return true, fmt.Errorf("%w: %w", errRestoreInPlace, err)
+	case err != nil:
+		return true, err
 	}
 	if err := writeAnchor(o.dbAnchorPath(), a, false); err != nil {
-		return err
+		return true, err
 	}
 	o.say("ok.restored", o.dbAnchorPath())
-	return nil
+	return true, nil
+}
+
+func (o *opts) restoreInto(ctx context.Context, s *session, want aeadvfs.Anchor) (aeadvfs.Anchor, error) {
+	if _, statErr := os.Stat(sealedMarker(o.from)); statErr == nil {
+		return o.sealedRestore(ctx, s, want)
+	}
+	return aeadvfs.Restore(ctx, s.db, o.from, want, aeadvfs.BackupOptions{VFS: s.vfs, Audit: o.audit.file})
 }
 
 // sealedRestore checks a seal-key backup against its anchor, then imports it

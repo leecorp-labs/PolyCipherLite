@@ -298,6 +298,13 @@ values to the active keys; `pclite keyring retire --purpose P --id N --db
 ...` then removes an old key once nothing uses it (key 1 stays: it derives
 the anchor and the blind indexes; [D26](decisions/D26-key-retirement.md)).
 
+`pclite restore --from /data/app.bak` restores in place (the server
+stopped); over a damaged file, `--replace` checks the backup, sets the
+damaged files aside (never deleted, never overwritten) and restores into a
+new file. If a restore stops half way, run the same command again: until
+then `pclite verify` and pclited refuse the database and say that a restore
+was interrupted.
+
 With the seal enabled (the server keyring of `pclited`), `backup` encrypts
 the copy with the seal key and `restore` needs the sealed keyring;
 plaintext export is then refused ([D25](decisions/D25-backup-modes-by-seal.md)).

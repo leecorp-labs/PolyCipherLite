@@ -72,5 +72,6 @@
   "warn.set_aside": "the damaged database files were kept as %s",
   "err.passphrase_short": "passphrase too short: at least 24 characters for the server keyring, its passphrase file and the seal, 16 for users",
   "err.passphrase_long": "passphrase too long: at most 512 characters",
-  "err.unseal.weak_passphrase": "the new sealed passphrase is too short: at least 24 characters"
+  "err.unseal.weak_passphrase": "the new sealed passphrase is too short: at least 24 characters",
+  "err.restore_interrupted": "a restore of this database was interrupted before its new anchor was written (marker <anchor>.restoring): run the same pclite restore again. If no restore was running, treat it as a rollback or change"
 }

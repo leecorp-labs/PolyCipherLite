@@ -96,10 +96,20 @@ whole.
 - A broken re-encryption simply goes on: values already done stay under the
   new key, the others under the old one.
 - A broken restore leaves the database as it was, or restored. Broken after
-  the copy and before the new anchor is written, `pclite verify` reports a
-  rollback (the anchor file is stale), and a pclited checking the anchor on
-  start refuses it, until the restore runs again.
+  the copy and before the new anchor is written, the anchor file is stale:
+  `pclite verify` and a pclited checking the anchor still refuse the
+  database, but say that a restore was interrupted (the marker
+  `<anchor>.restoring`, written before the restore changes anything and
+  removed with the new anchor), until the restore runs again. The marker
+  only changes the message, never the refusal: anyone able to write the
+  directory could plant it.
 - A broken forced recovery leaves an incomplete database; running it again
   restores the backup. The damaged file set aside first is never
   overwritten (it was, by a recovery run twice within one second; fixed).
+
+The real server too: `scripts/server-resilience.sh` (host, Docker Compose
+only) kills a pclited container (SIGKILL) five times in the middle of an
+automatic re-encryption, at the same points, with clients writing and
+reading; after each restart every row is read back through the API, by the
+administrator and by a reader whose keys come from an envelope.
 

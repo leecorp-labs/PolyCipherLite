@@ -290,7 +290,7 @@ func (r *res) anchorCheck() string {
 	defer func() { _ = r.reopen() }()
 	if _, err := r.child(0, nil, "work", r.dir, "cli", "verify", "--keyring", r.path("pclite.keyring"), "--purpose", filePurpose,
 		"--db", r.path("docs.db")); err != nil {
-		return "the anchor file is stale (" + err.Error() + "); running the restore again fixes it"
+		return "pclite verify refuses it and says the restore was interrupted (" + err.Error() + ")"
 	}
 	return "anchor matches"
 }
@@ -374,7 +374,8 @@ func (r *res) reopen() error {
 // tells which. Without a kill it must end well.
 func (r *res) child(after time.Duration, stop func(string) bool, args ...string) (killed bool, err error) {
 	cmd := exec.Command(os.Args[0], args...) // #nosec G204 G702 -- this same program
-	cmd.Stderr = os.Stderr
+	var stderr strings.Builder
+	cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return false, err
@@ -396,7 +397,7 @@ func (r *res) child(after time.Duration, stop func(string) bool, args ...string)
 		return true, nil
 	}
 	if !cmd.ProcessState.Success() {
-		return false, fmt.Errorf("%s ended with code %d", args[2], cmd.ProcessState.ExitCode())
+		return false, fmt.Errorf("%s ended with code %d: %s", args[2], cmd.ProcessState.ExitCode(), strings.TrimSpace(stderr.String()))
 	}
 	return false, nil
 }

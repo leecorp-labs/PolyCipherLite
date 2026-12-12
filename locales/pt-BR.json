@@ -72,5 +72,6 @@
   "warn.set_aside": "os arquivos do banco danificado foram guardados como %s",
   "err.passphrase_short": "senha curta demais: pelo menos 24 caracteres para o keyring do servidor, o arquivo de senha e o seal, 16 para usuários",
   "err.passphrase_long": "senha longa demais: no máximo 512 caracteres",
-  "err.unseal.weak_passphrase": "a nova senha selada é curta demais: pelo menos 24 caracteres"
+  "err.unseal.weak_passphrase": "a nova senha selada é curta demais: pelo menos 24 caracteres",
+  "err.restore_interrupted": "uma restauração deste banco foi interrompida antes de gravar o anchor novo (marcador <anchor>.restoring): rode o mesmo pclite restore de novo. Se nenhuma restauração estava em andamento, trate como reversão ou alteração"
 }

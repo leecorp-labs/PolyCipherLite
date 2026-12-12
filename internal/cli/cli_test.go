@@ -205,6 +205,38 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
+// TestInterruptedRestoreMessage: a stale anchor with the marker of an
+// interrupted restore says so, and still fails; the restore run again
+// clears both. A finished restore leaves no marker.
+func TestInterruptedRestoreMessage(t *testing.T) {
+	x := newTool(t)
+	kr := x.adminKeyring("file:app")
+	dbPath := x.path("app.db")
+	db := x.openDB(kr, "file:app", dbPath)
+	exec(t, db, `CREATE TABLE t (v TEXT)`)
+	common := []string{"--keyring", kr, "--purpose", "file:app", "--db", dbPath}
+	x.mustRun([]string{adminPass}, append([]string{"anchor"}, common...)...)
+	x.mustRun([]string{adminPass}, append([]string{"backup", "--out", x.path("b.db")}, common...)...)
+	exec(t, db, `INSERT INTO t VALUES ('after the backup')`)
+	x.mustRun([]string{adminPass}, append([]string{"restore", "--from", x.path("b.db")}, common...)...)
+	if _, err := os.Stat(dbPath + ".anchor.restoring"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("marker left after a finished restore: %v", err)
+	}
+	// as if killed between the copy and the new anchor
+	exec(t, db, `INSERT INTO t VALUES ('changed')`)
+	if err := os.WriteFile(dbPath+".anchor.restoring", []byte("restore\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := x.run([]string{adminPass}, append([]string{"verify"}, common...)...); code != 1 || !strings.Contains(x.err.String(), "was interrupted") {
+		t.Fatalf("verify: exit %d %q", code, x.err.String())
+	}
+	x.mustRun([]string{adminPass}, append([]string{"restore", "--from", x.path("b.db")}, common...)...)
+	x.mustRun([]string{adminPass}, append([]string{"verify"}, common...)...)
+	if _, err := os.Stat(dbPath + ".anchor.restoring"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("marker left after the restore ran again")
+	}
+}
+
 // TestAnchorVerifyBackupRestore: anchor, detect a change, back up, restore.
 func TestAnchorVerifyBackupRestore(t *testing.T) {
 	x := newTool(t)

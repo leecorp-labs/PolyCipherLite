@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -184,4 +185,28 @@ func (k *pageKeys) anchorKey() ([]byte, error) {
 		return nil, err
 	}
 	return first.Derive(anchorLabel, sha512.Size)
+}
+
+// RestoringFile names the marker that a restore writes next to the anchor
+// file of a database before it changes anything, and removes once the new
+// anchor is written. Found together with ErrAnchorMismatch, it means a
+// restore was interrupted between the copy and the new anchor: run it
+// again. It never turns a mismatch into success: anyone able to write the
+// directory could plant it.
+func RestoringFile(anchorPath string) string { return anchorPath + ".restoring" }
+
+// ErrRestoreInterrupted is returned with ErrAnchorMismatch when the marker
+// of RestoringFile is present.
+var ErrRestoreInterrupted = errors.New("aeadvfs: a restore of this database was interrupted; run it again")
+
+// MismatchCause adds ErrRestoreInterrupted to an ErrAnchorMismatch when the
+// marker of an interrupted restore is next to anchorPath.
+func MismatchCause(err error, anchorPath string) error {
+	if !errors.Is(err, ErrAnchorMismatch) {
+		return err
+	}
+	if _, serr := os.Stat(RestoringFile(anchorPath)); serr != nil {
+		return err
+	}
+	return errors.Join(ErrRestoreInterrupted, err)
 }

@@ -118,6 +118,18 @@ services:
     volumes:
       - pclited-data:/data:ro
 
+  # Client of scripts/server-resilience.sh (bench/serverkill).
+  resilienceclient:
+    build:
+      context: .
+      target: demo
+    profiles: [tools]
+    entrypoint: ["pcl-serverkill"]
+    environment:
+      DEMO_PASSPHRASE: ${DEMO_PASSPHRASE:-}
+    volumes:
+      - pclited-data:/data:ro
+
   loadtest:
     build:
       context: .
