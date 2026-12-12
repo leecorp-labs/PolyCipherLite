@@ -4,7 +4,7 @@
 # (see docker-compose.yml). The last stage, pclite, is the final image: the
 # command-line tool alone on an empty base, with no shell.
 
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 ARG NODE_VERSION=22.12.0
 ARG UBI_MICRO=registry.access.redhat.com/ubi10/ubi-micro:10.3-1794483856
 
@@ -110,6 +110,16 @@ COPY --from=serverkill-build /out/pcl-serverkill /usr/local/bin/pcl-serverkill
 USER 65532:65532
 WORKDIR /data
 CMD ["demo-setup.sh"]
+
+# --- release binaries (docker compose run --rm --build dist) -------------------
+# pclite and pclited for Linux amd64 and arm64, pure Go, with their SHA-256,
+# copied to ./dist (bind mount on purpose: the files leave the container).
+FROM source AS dist
+RUN set -e; for arch in amd64 arm64; do \
+      GOARCH=$arch go build -trimpath -ldflags="-s -w" -o /out/pclite-linux-$arch ./cmd/pclite; \
+      (cd server && GOARCH=$arch go build -trimpath -ldflags="-s -w" -o /out/pclited-linux-$arch ./cmd/pclited); \
+    done; cd /out && sha256sum pclite* > SHA256SUMS
+CMD ["sh", "-c", "cp /out/* /dist/"]
 
 # --- API server build ----------------------------------------------------------
 FROM source AS pclited-build

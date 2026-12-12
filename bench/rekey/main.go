@@ -37,9 +37,12 @@ func main() {
 	dir, err := os.MkdirTemp(os.Getenv("REKEY_DIR"), "pcl-rekey-")
 	must(err)
 	var ok bool
-	if len(os.Args) == 2 && os.Args[1] == "resilience" {
+	switch {
+	case len(os.Args) == 2 && os.Args[1] == "resilience":
 		ok = resilience(dir, cfg)
-	} else {
+	case len(os.Args) == 2 && os.Args[1] == "filekey":
+		ok = fileKey(dir, cfg)
+	default:
 		ok = run(dir, cfg)
 	}
 	_ = os.RemoveAll(dir) // #nosec G703 -- the directory MkdirTemp just created

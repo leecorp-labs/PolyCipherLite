@@ -6,7 +6,27 @@ How to run and operate the API server `pclited` and the command-line tool
 
 ## The trial instance
 
-The quick start is in the [README](../README.md#try-it). After it:
+A throwaway server with test certificates and two test users. It needs only
+Docker with Compose and `git`, and runs in its own Compose project, so it
+never touches a real instance.
+
+```sh
+git clone https://github.com/leecorp-labs/PolyCipherLite.git && cd PolyCipherLite
+export COMPOSE_PROJECT_NAME=pclite-demo
+export PCLITE_POLICY_FILE=/data/policy.json
+read -rsp "Demo passphrase (24+ characters): " DEMO_PASSPHRASE && export DEMO_PASSPHRASE  # bash
+
+docker compose run --rm --build demo-setup    # certificates, keyring, policy, users
+docker compose up -d --build pclited          # https://localhost:8443 (PCLITE_HOST_PORT changes the port)
+docker compose run --rm demo-check            # end-to-end check; ends with "all passed"
+```
+
+Then open <https://localhost:8443/console/> and sign in as `admin` (sees
+everything) or `reader` (cannot open the salary), with the passphrase you typed. The
+browser warns about the test certificate: accept it for this test only.
+Remove everything with `docker compose down -v`.
+
+After it:
 
 **curl:** copy the CA first, then use the examples below.
 
@@ -68,8 +88,12 @@ Any character counts, spaces and accents included
 ([D34](decisions/D34-passphrase-length.md)).
 
 Prepare the server volume with `pclite`. Put your own certificate in
-`/data/tls` (`server.crt`, `server.key`, readable by user 65532) and the
-policy where `PCLITE_POLICY_FILE` points:
+`/data/tls` (`server.crt`, `server.key`, readable by user 65532), or let
+pclited make a self-signed one there on its first start (900 days, names
+from `PCLITE_TLS_HOSTS` besides localhost and the host name; its SHA-256
+fingerprint goes to the log and the audit). It always serves TLS: there is
+no way to start without a certificate. Existing files are never replaced.
+Put the policy where `PCLITE_POLICY_FILE` points:
 
 ```sh
 V="-v polycipherlite_pclited-data:/data"
@@ -211,6 +235,14 @@ curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X POST $T/reencrypt    #
 | `PCLITE_REENCRYPT_BUDGET` | `5m` | longest run per cycle |
 | `PCLITE_REENCRYPT_BATCH` | `500` | rows per transaction |
 | `PCLITE_REENCRYPT_WINDOW` | any time | `HH:MM-HH:MM`, time zone `TZ` (Compose default UTC) |
+
+**Plain passphrase login.** `PCLITE_LOGIN_PLAINTEXT=on` (default) also
+accepts the passphrase itself at `POST /v1/login`. With `off` the server
+keeps running and refuses it (403 `login_plaintext_off`); the web console
+and `pclite sql` use the one-time exchange and keep working, as do clients
+that use it. Clients that send the passphrase in plain (scripts, the trial
+check) must move to the exchange first. Creating a user with a plain first
+passphrase is refused the same way.
 
 Removing a user's `decrypt` rotates the tables concerned (`rotated` in the
 reply); re-encrypt them too, so keys the user may have copied stop opening

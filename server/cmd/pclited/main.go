@@ -3,12 +3,14 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -49,16 +51,17 @@ func run() int {
 	if err != nil {
 		return fail("log.config", err)
 	}
-	tlsCfg, err := tlsconf.Build(cfg.CertFile, cfg.KeyFile, cfg.ClientCAFile)
-	if err != nil {
-		return fail("log.tls", err)
-	}
+	tempDirNextTo(cfg.DBPath)
 	auditW, err := openAudit(cfg.AuditFile)
 	if err != nil {
 		return fail("log.audit", err)
 	}
 	defer func() { _ = auditW.Close() }()
 	log := audit.New(auditW)
+	tlsCfg, err := serverTLS(cfg, msg, log)
+	if err != nil {
+		return fail("log.tls", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -242,3 +245,41 @@ func openAudit(path string) (io.WriteCloser, error) {
 type nopCloser struct{ io.Writer }
 
 func (nopCloser) Close() error { return nil }
+
+// tempDirNextTo makes SQLite's temporary files (encrypted with throwaway
+// keys; a rekey needs one as large as the database) go next to the database
+// unless SQLITE_TMPDIR says otherwise: the image has no /tmp.
+func tempDirNextTo(dbPath string) {
+	if os.Getenv("SQLITE_TMPDIR") == "" {
+		_ = os.Setenv("SQLITE_TMPDIR", filepath.Dir(dbPath))
+	}
+}
+
+// translator translates the messages of the log.
+type translator interface {
+	T(key string, args ...any) string
+}
+
+// serverTLS makes a self-signed certificate when there is none, then loads
+// the TLS configuration: pclited never starts without TLS.
+func serverTLS(cfg config.Config, msg translator, log *audit.Log) (*tls.Config, error) {
+	created, sum, err := tlsconf.EnsureSelfSigned(cfg.CertFile, cfg.KeyFile, tlsHosts(cfg), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		_, _ = fmt.Fprintln(os.Stderr, msg.T("log.self_signed", cfg.CertFile, tlsconf.SelfSignedDays, sum))
+		log.Write(audit.Record{Event: "tls.self_signed", Severity: "security", Detail: cfg.CertFile + " sha256=" + sum})
+	}
+	return tlsconf.Build(cfg.CertFile, cfg.KeyFile, cfg.ClientCAFile)
+}
+
+// tlsHosts are the names of a self-signed certificate: localhost, the
+// loopback addresses, the host name and PCLITE_TLS_HOSTS.
+func tlsHosts(cfg config.Config) []string {
+	hosts := []string{"localhost", "127.0.0.1", "::1"}
+	if h, err := os.Hostname(); err == nil {
+		hosts = append(hosts, h)
+	}
+	return append(hosts, cfg.TLSHosts...)
+}

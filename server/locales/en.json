@@ -153,5 +153,6 @@
   "web.creator_hint": "You get the delete role on the new table and can open its encrypted columns. Its keys are created and kept by the server.",
   "err.keys_in_file": "the keys of this table are in the server keyring file: rotate them offline with pclite",
   "err.no_encrypted_column": "the table has no encrypted column",
-  "err.reencrypt_busy": "a re-encryption is already running; try again shortly"
+  "err.reencrypt_busy": "a re-encryption is already running; try again shortly",
+  "log.self_signed": "no TLS certificate: made a self-signed one at %s, valid %d days; SHA-256 fingerprint %s (replace it with your own certificate for production)"
 }

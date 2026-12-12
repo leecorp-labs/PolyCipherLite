@@ -48,6 +48,9 @@ type envelope struct {
 type payloadPurpose struct {
 	Active uint32            `json:"active"`
 	Keys   map[uint32][]byte `json:"keys"`
+	// Created is when each key was made, in Unix seconds; keyrings sealed
+	// before it existed lack it (dates unknown).
+	Created map[uint32]int64 `json:"created,omitempty"`
 }
 
 type payload struct {
@@ -131,7 +134,7 @@ func (r *Keyring) marshalKeys() ([]byte, error) {
 	defer r.mu.RUnlock()
 	p := payload{Purposes: make(map[string]payloadPurpose, len(r.purposes))}
 	for name, pk := range r.purposes {
-		p.Purposes[name] = payloadPurpose{Active: pk.active, Keys: pk.keys}
+		p.Purposes[name] = payloadPurpose{Active: pk.active, Keys: pk.keys, Created: pk.created}
 	}
 	return json.Marshal(p)
 }
@@ -238,22 +241,9 @@ func (r *Keyring) load(p payload) error {
 	purposes := make(map[string]*purposeKeys, len(p.Purposes))
 	seen := map[string]struct{}{}
 	for name, pp := range p.Purposes {
-		if !purposeSyntax.MatchString(name) {
-			return ErrFormat
-		}
-		if _, ok := pp.Keys[pp.Active]; !ok || pp.Active == 0 {
-			return ErrFormat
-		}
-		pk := &purposeKeys{active: pp.Active, keys: make(map[uint32][]byte, len(pp.Keys))}
-		for id, material := range pp.Keys {
-			if id == 0 || id > pp.Active || len(material) != KeySize {
-				return ErrFormat
-			}
-			if _, dup := seen[string(material)]; dup {
-				return ErrFormat
-			}
-			seen[string(material)] = struct{}{}
-			pk.keys[id] = material
+		pk, err := loadPurpose(name, pp, seen)
+		if err != nil {
+			return err
 		}
 		purposes[name] = pk
 	}
@@ -261,4 +251,44 @@ func (r *Keyring) load(p payload) error {
 	r.purposes = purposes
 	r.mu.Unlock()
 	return nil
+}
+
+// loadPurpose validates the keys and dates of one purpose; seen collects the
+// key material of every purpose, which must never repeat.
+func loadPurpose(name string, pp payloadPurpose, seen map[string]struct{}) (*purposeKeys, error) {
+	if !purposeSyntax.MatchString(name) {
+		return nil, ErrFormat
+	}
+	if _, ok := pp.Keys[pp.Active]; !ok || pp.Active == 0 {
+		return nil, ErrFormat
+	}
+	pk := &purposeKeys{active: pp.Active, keys: make(map[uint32][]byte, len(pp.Keys))}
+	var err error
+	if pk.created, err = loadDates(pp); err != nil {
+		return nil, err
+	}
+	for id, material := range pp.Keys {
+		if id == 0 || id > pp.Active || len(material) != KeySize {
+			return nil, ErrFormat
+		}
+		if _, dup := seen[string(material)]; dup {
+			return nil, ErrFormat
+		}
+		seen[string(material)] = struct{}{}
+		pk.keys[id] = material
+	}
+	return pk, nil
+}
+
+// loadDates returns the creation dates of a purpose; each must belong to
+// one of its keys.
+func loadDates(pp payloadPurpose) (map[uint32]int64, error) {
+	out := make(map[uint32]int64, len(pp.Created))
+	for id, s := range pp.Created {
+		if _, ok := pp.Keys[id]; !ok || s < 0 {
+			return nil, ErrFormat
+		}
+		out[id] = s
+	}
+	return out, nil
 }

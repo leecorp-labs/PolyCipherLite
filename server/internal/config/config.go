@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
@@ -15,11 +16,16 @@ import (
 // Config is the server configuration.
 type Config struct {
 	Addr         string // listen address, default ":8443"
-	CertFile     string // TLS certificate (PEM), required
-	KeyFile      string // TLS private key (PEM), required
+	CertFile     string // TLS certificate (PEM), default "/data/tls/server.crt"
+	KeyFile      string // TLS private key (PEM), default "/data/tls/server.key"
 	ClientCAFile string // CA of accepted client certificates; set = mTLS required
 	AuditFile    string // JSON lines audit log; empty = stderr
 	Lang         string // default language of messages
+
+	// TLSHosts (PCLITE_TLS_HOSTS, comma separated) are the names of the
+	// self-signed certificate made when there is none, besides localhost,
+	// 127.0.0.1, ::1 and the host name. pclited never starts without TLS.
+	TLSHosts []string
 
 	KeyringFile    string // server keyring (sealed with a passphrase), required
 	PassphraseFile string // its passphrase, mode 0600 (optional: none = start sealed)
@@ -104,6 +110,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if c.Seal, err = onOff("PCLITE_SEAL", getenv("PCLITE_SEAL"), false); err != nil {
 		return Config{}, err
 	}
+	c.TLSHosts = splitList(getenv("PCLITE_TLS_HOSTS"))
 	if c.LoginPlaintext, err = onOff("PCLITE_LOGIN_PLAINTEXT", getenv("PCLITE_LOGIN_PLAINTEXT"), true); err != nil {
 		return Config{}, err
 	}
@@ -137,6 +144,12 @@ func defaults(c *Config) {
 	}
 	if c.UsersDir == "" {
 		c.UsersDir = "/data/users"
+	}
+	if c.CertFile == "" {
+		c.CertFile = "/data/tls/server.crt"
+	}
+	if c.KeyFile == "" {
+		c.KeyFile = "/data/tls/server.key"
 	}
 	if c.UnsealSocket == "" {
 		c.UnsealSocket = "/data/unseal.sock"
@@ -173,7 +186,6 @@ func parseTTL(c *Config, v string) error {
 // sealed and waits for the typed passphrase.
 func checkRequired(c Config) error {
 	required := map[string]string{
-		"PCLITE_TLS_CERT": c.CertFile, "PCLITE_TLS_KEY": c.KeyFile,
 		"PCLITE_SERVER_KEYRING": c.KeyringFile, "PCLITE_DB_PATH": c.DBPath,
 	}
 	for name, v := range required {
@@ -268,4 +280,15 @@ func duration(getenv func(string) string, name string, d *time.Duration, low, hi
 	}
 	*d = got
 	return nil
+}
+
+// splitList splits a comma-separated list, dropping blanks.
+func splitList(v string) []string {
+	var out []string
+	for _, item := range strings.Split(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }

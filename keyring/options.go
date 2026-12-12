@@ -1,5 +1,7 @@
 package keyring
 
+import "time"
+
 // EventKind names an auditable keyring action.
 type EventKind string
 
@@ -29,6 +31,13 @@ type options struct {
 	observer func(Event)
 	argon2   Argon2Params
 	pepper   []byte
+	now      func() time.Time
+}
+
+// WithClock sets the clock that dates new keys and OlderThan (default
+// time.Now), for tests.
+func WithClock(now func() time.Time) Option {
+	return func(o *options) { o.now = now }
 }
 
 // WithObserver registers fn to receive an Event for every rotate, seal and
@@ -59,9 +68,12 @@ func WithPepper(pepper []byte) Option {
 }
 
 func buildOptions(opts []Option) options {
-	o := options{argon2: DefaultArgon2Params}
+	o := options{argon2: DefaultArgon2Params, now: time.Now}
 	for _, fn := range opts {
 		fn(&o)
+	}
+	if o.now == nil {
+		o.now = time.Now
 	}
 	return o
 }

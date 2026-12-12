@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-First version, not released yet. Stages 0 to 24 of the
+First version, not released yet. Stages 0 to 25 of the
 [ROADMAP](ROADMAP.md); each links to its decision in
 [docs/decisions/](docs/decisions/).
 
@@ -17,6 +17,9 @@ First version, not released yet. Stages 0 to 24 of the
   the file without encryption.
 - `pclite restore --replace`: a recovery run again within the same second
   overwrote the damaged files set aside by the first one.
+- `aeadvfs.Rekey` ran out of memory on databases over about 200 MB with
+  `temp_store=memory` (pclited's setting): the copy now goes to a
+  temporary file, encrypted, next to the database.
 - An interrupted restore made `pclite verify` and pclited report a rollback;
   they still refuse the database, and now say that a restore was
   interrupted and must run again.
@@ -24,14 +27,16 @@ First version, not released yet. Stages 0 to 24 of the
 ### Added
 
 **Library (pure Go, no CGO)**
-- `keyring`: random data keys per purpose, rotation, retirement, sharing
-  per user, import and merge into an open keyring, sealing under an Argon2id
+- `keyring`: random data keys per purpose with their creation dates
+  (`OlderThan` lists those to rotate), rotation, retirement, sharing per
+  user, import and merge into an open keyring, sealing under an Argon2id
   passphrase (optional pepper) or a `Wrapper`, audit observer.
 - `aeadvfs`: VFS sealing every page of the database, WAL and journal
   (XChaCha20-Poly1305 over Adiantum); integrity anchors, continuous
   rollback detection, backup and restore with re-anchor, export and import
   (re-key, plain SQLite), attached files with their own key, key usage and
-  rekey; FTS5 full-text search tested on encrypted files.
+  rekey (also while the database is in use, `RekeyPages`); FTS5 full-text
+  search tested on encrypted files.
 - `codec`: sealed columns and cells bound to table, column and row, whole
   tables under one key, blind indexes for equality search.
 - `policy`: `database/sql` wrapper with declared tables, access by keyring,
@@ -60,6 +65,8 @@ First version, not released yet. Stages 0 to 24 of the
 - Web console with its own HTML, CSS and JavaScript and a strict CSP; it
   shows each table's columns, which are encrypted, their blind indexes and
   which of them the user can open.
+- Without a certificate, a self-signed one (900 days) is made on the
+  first start (names in `PCLITE_TLS_HOSTS`); pclited always serves TLS.
 - New passphrases need 24 characters for the server's secrets and 16 for
   users, at most 512.
 - Administration through the API and the web console (grant `admin`):
@@ -77,6 +84,8 @@ First version, not released yet. Stages 0 to 24 of the
   `policy.ReencryptBatch`, `PendingValues` and `CheckTable`.
 
 **Tools and documentation**
+- GitHub Actions workflow over the Compose services; release binaries
+  (`dist`) for Linux amd64 and arm64.
 - Docker Compose services for build, tests, lint, vulnerability checks,
   fuzzing, benchmarks, a load test, a large re-encryption test, resilience tests of the library, the tool and the server, the web
   console check and a trial instance with an end-to-end check.

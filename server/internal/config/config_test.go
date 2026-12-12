@@ -24,8 +24,11 @@ func TestFromEnv(t *testing.T) {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
 	for name := range required() {
-		if name == "PCLITE_SERVER_PASSPHRASE_FILE" {
+		switch name {
+		case "PCLITE_SERVER_PASSPHRASE_FILE":
 			continue // optional: without it the server starts sealed
+		case "PCLITE_TLS_CERT", "PCLITE_TLS_KEY":
+			continue // default under /data/tls (TestTLSDefaults)
 		}
 		m := required()
 		delete(m, name)
@@ -163,5 +166,16 @@ func TestReencryptSettings(t *testing.T) {
 		if _, err := load(k, v); !errors.Is(err, config.ErrInvalid) {
 			t.Errorf("%s=%s accepted: %v", k, v, err)
 		}
+	}
+}
+
+// TestTLSDefaults: certificate paths default under /data/tls, and extra
+// names are read as a list.
+func TestTLSDefaults(t *testing.T) {
+	env := map[string]string{"PCLITE_SERVER_KEYRING": "r", "PCLITE_DB_PATH": "d", "PCLITE_TLS_HOSTS": " pclited.lan, 10.0.0.5 ,"}
+	c, err := config.FromEnv(func(n string) string { return env[n] })
+	if err != nil || c.CertFile != "/data/tls/server.crt" || c.KeyFile != "/data/tls/server.key" ||
+		len(c.TLSHosts) != 2 || c.TLSHosts[1] != "10.0.0.5" {
+		t.Fatalf("%+v %v", c, err)
 	}
 }

@@ -11,7 +11,12 @@
   `PCLITE_TLS_CLIENT_CA`, `PCLITE_AUDIT_FILE`, `PCLITE_LANG`).
 - TLS 1.3 only; with `PCLITE_TLS_CLIENT_CA`, mutual TLS: only clients with a
   certificate from that CA (the reverse proxy) connect. The proxy re-encrypts
-  to the server and verifies its certificate.
+  to the server and verifies its certificate. There is no plain HTTP mode.
+- Added 2026-12-12: without a certificate and key (default
+  `/data/tls/server.crt`, `server.key`), pclited makes a self-signed pair
+  there (ECDSA P-256, 900 days, `PCLITE_TLS_HOSTS` names), logs and audits
+  its fingerprint (`tls.self_signed`), and starts. Half a pair is refused.
+  There is no switch to start without a certificate: pclited is always TLS.
 - HTTP: stdlib `ServeMux`; `/healthz` (process alive) and `/readyz` (503
   until the instance is open, stage 9b). Every response is JSON in the
   client's language (`Accept-Language`, texts in `server/locales/`), with

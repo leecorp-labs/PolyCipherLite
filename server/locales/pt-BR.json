@@ -153,5 +153,6 @@
   "web.creator_hint": "Você recebe o papel delete na nova tabela e pode abrir as colunas cifradas dela. As chaves são criadas e guardadas pelo servidor.",
   "err.keys_in_file": "as chaves desta tabela estão no arquivo de keyring do servidor: rotacione offline com o pclite",
   "err.no_encrypted_column": "a tabela não tem coluna cifrada",
-  "err.reencrypt_busy": "já há uma recifragem em andamento; tente de novo em instantes"
+  "err.reencrypt_busy": "já há uma recifragem em andamento; tente de novo em instantes",
+  "log.self_signed": "sem certificado TLS: criado um autoassinado em %s, válido por %d dias; impressão digital SHA-256 %s (troque pelo seu certificado em produção)"
 }

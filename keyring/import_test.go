@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/leecorp-labs/PolyCipherLite/keyring"
 )
@@ -88,5 +89,43 @@ func TestMergeAddsNewerKeys(t *testing.T) {
 	}
 	if id, _ := session.ActiveID("column:a.x"); id != 2 {
 		t.Fatalf("refused merge changed the keyring: %d", id)
+	}
+}
+
+// TestKeyDates: Rotate dates each key; the dates survive sealing, Share and
+// Merge; OlderThan lists purposes whose active key is old or undated.
+func TestKeyDates(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	clock := keyring.WithClock(func() time.Time { return now })
+	r := keyring.New(fast, clock)
+	mustRotate(t, r, "column:a.x")
+	now = now.Add(40 * 24 * time.Hour)
+	mustRotate(t, r, "column:b.y")
+	w, _ := keyring.NewKeyWrapper(make([]byte, 32))
+	sealed, err := r.Seal(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := keyring.Open(sealed, w, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, _ := back.Active("column:a.x")
+	if !k.Created().Equal(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("date after sealing: %s", k.Created())
+	}
+	if got := back.OlderThan(30 * 24 * time.Hour); !slices.Equal(got, []string{"column:a.x"}) {
+		t.Fatalf("older than 30 days: %v", got)
+	}
+	shared, _ := back.Share([]string{"column:b.y"}, clock)
+	if k, _ := shared.Active("column:b.y"); !k.Created().Equal(now) {
+		t.Fatalf("date after Share: %s", k.Created())
+	}
+	other := keyring.New(fast, clock)
+	if err := other.Merge(back, []string{"column:a.x"}); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := other.Active("column:a.x"); k.Created().IsZero() {
+		t.Fatal("date lost by Merge")
 	}
 }

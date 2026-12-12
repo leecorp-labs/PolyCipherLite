@@ -46,6 +46,7 @@ old, _ := r2.Lookup("column:users.email", k.ID())   // keys survive rotation
 user, _ := r.Share([]string{"column:users.email"})   // a new keyring with some purposes
 _ = r.Import(other, []string{"column:notes.body"})    // copy purposes into an open keyring
 _ = r.Merge(newer, []string{"column:notes.body"})     // add newer keys of held purposes
+due := r.OlderThan(90 * 24 * time.Hour)               // purposes whose active key is old or undated
 ```
 
 ## File layer
@@ -61,6 +62,11 @@ db, err := aeadvfs.Open("app.db", "app", func(c *sqlite3.Conn) error {
 
 a, _ := aeadvfs.ComputeAnchor(ctx, db)  // store outside the database
 err = aeadvfs.VerifyAnchor(ctx, db, a)  // ErrAnchorMismatch after a rollback
+
+// file key: pages written from now on use the new key; RekeyPages moves the
+// rest while the database stays in use (Rekey when quiet, with an anchor)
+r.Rotate("file:app")
+err = aeadvfs.RekeyPages(ctx, db)
 ```
 
 Full-text search (FTS5) runs on an encrypted file: register the extension

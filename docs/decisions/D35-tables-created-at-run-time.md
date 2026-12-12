@@ -30,4 +30,4 @@
   ([D36](D36-user-administration-through-the-api.md)). Since D37 the
   creator gets the delete role and the keys of the new table.
 - Not covered: changing or dropping a table (stays a manual operation).
-  Templates of tables and queries are stage 25.
+  Templates of tables and queries are stage 26.

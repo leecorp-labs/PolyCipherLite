@@ -1,0 +1,58 @@
+# Checks and builds through the same Docker Compose services used locally
+# (README, Development). Nothing is published: the binaries and images are
+# kept as artifacts of the run.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker compose run --rm --build build
+      - name: Tests
+        run: docker compose run --rm --build test
+      - name: Lint
+        run: docker compose run --rm --build lint
+      - name: Vulnerabilities
+        run: docker compose run --rm --build vulncheck
+      - name: Web console
+        run: docker compose run --rm --build webtest
+
+  artifacts:
+    needs: checks
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Binaries
+        run: |
+          mkdir -p dist
+          echo "HOST_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "HOST_GID=$(id -g)" >> "$GITHUB_ENV"
+      - run: docker compose run --rm --build dist
+      - name: Images
+        run: |
+          docker compose build pclite pclited
+          docker save polycipherlite-pclite polycipherlite-pclited | gzip > dist/images.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polycipherlite-${{ github.ref_name }}
+          path: dist/
+          retention-days: 30

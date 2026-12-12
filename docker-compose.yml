@@ -17,6 +17,7 @@ services:
       PCLITE_TLS_CERT: ${PCLITE_TLS_CERT:-/data/tls/server.crt}
       PCLITE_TLS_KEY: ${PCLITE_TLS_KEY:-/data/tls/server.key}
       PCLITE_TLS_CLIENT_CA: ${PCLITE_TLS_CLIENT_CA:-}
+      PCLITE_TLS_HOSTS: ${PCLITE_TLS_HOSTS:-}
       PCLITE_AUDIT_FILE: ${PCLITE_AUDIT_FILE:-/data/audit.log}
       PCLITE_LANG: ${PCLITE_LANG:-}
       PCLITE_SERVER_KEYRING: ${PCLITE_SERVER_KEYRING:-/data/server.keyring}
@@ -43,6 +44,7 @@ services:
       PCLITE_REENCRYPT_BATCH: ${PCLITE_REENCRYPT_BATCH:-500}
       PCLITE_REENCRYPT_WINDOW: ${PCLITE_REENCRYPT_WINDOW:-}
       TZ: ${TZ:-UTC}
+      SQLITE_TMPDIR: ${SQLITE_TMPDIR:-}
     volumes:
       - pclited-data:/data
 
@@ -153,6 +155,7 @@ services:
       REKEY_ROWS: ${REKEY_ROWS:-1000000}
       REKEY_BATCH: ${REKEY_BATCH:-500}
       REKEY_KILLS: ${REKEY_KILLS:-10}
+      REKEY_FILE_ROWS: ${REKEY_FILE_ROWS:-25000,250000,1000000}
       REKEY_DIR: /load
     volumes:
       - loadtest-data:/load # real disk, so commits pay their fsync
@@ -192,6 +195,16 @@ services:
     volumes:
       - .:/src
     command: ["sh", "-c", "go mod tidy && (cd server && go mod tidy) && cd bench/sqlcipher && go mod tidy"]
+
+  # Release binaries into ./dist (bind mount on purpose), as the host user.
+  dist:
+    build:
+      context: .
+      target: dist
+    profiles: [tools]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    volumes:
+      - ./dist:/dist
 
   # Formats the Go sources in place (bind mount on purpose), as the host user.
   fmt:

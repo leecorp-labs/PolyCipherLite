@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
 	"github.com/leecorp-labs/PolyCipherLite/internal/cli"
 	"github.com/leecorp-labs/PolyCipherLite/locales"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
@@ -424,6 +425,9 @@ func work(dir string, args []string, cfg settings) error {
 	s, err := openStore(dir, ring, "docs.db")
 	if err != nil {
 		return err
+	}
+	if len(args) > 0 && args[0] == "rekey" { // the file key study: a rekey to be killed
+		return aeadvfs.RekeyPages(ctx, s.sql)
 	}
 	s.startTraffic(cfg.rows, func(id, ver int64) { _, _ = fmt.Fprintf(os.Stdout, "w %d %d.\n", id, ver) })
 	for b := (policy.Batch{}); !b.Done; {

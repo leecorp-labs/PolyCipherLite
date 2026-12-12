@@ -7,36 +7,80 @@ detection.
 > **Status:** early development, no released version. Not reviewed by third
 > parties: do not use it to protect real data yet. See [ROADMAP.md](ROADMAP.md).
 
-## Two ways to use it
-
-| You want to | Use | Read |
+| You want to | Use | Guide |
 |---|---|---|
 | Store data encrypted behind an API, with users, grants and a web console | the server `pclited` and the tool `pclite` | [docs/USAGE.md](docs/USAGE.md) |
 | Encrypt SQLite inside your own Go program | the library (`keyring`, `aeadvfs`, `codec`, `policy`) | [docs/SDK.md](docs/SDK.md) |
 
-## Try it
+## Run the API server
 
-A throwaway server with test certificates and two test users. It needs only
-Docker with Compose and `git`, and runs in its own Compose project, so it
-never touches a real instance.
+Needs Docker with Compose. Each `pclite` command asks for passphrases: the
+server's (24 characters or more) and the first user's (16 or more).
 
 ```sh
 git clone https://github.com/leecorp-labs/PolyCipherLite.git && cd PolyCipherLite
-export COMPOSE_PROJECT_NAME=pclite-demo
-export PCLITE_POLICY_FILE=/data/policy.json
-read -rsp "Demo passphrase (24+ characters): " DEMO_PASSPHRASE && export DEMO_PASSPHRASE  # bash
+docker compose build pclite pclited
+V="-v polycipherlite_pclited-data:/data"
 
-docker compose run --rm --build demo-setup    # certificates, keyring, policy, users
-docker compose up -d --build pclited          # https://localhost:8443 (PCLITE_HOST_PORT changes the port)
-docker compose run --rm demo-check            # end-to-end check; ends with "all passed"
+docker compose run --rm $V pclite keyring init   --keyring /data/server.keyring
+docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring --purpose file:app
+docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring --purpose server:pepper
+docker compose run --rm $V pclite passfile --out /data/server.pass   # the server passphrase again, so it opens alone
+docker compose run --rm $V pclite user add --keyring /data/server.keyring --users /data/users \
+  --name admin --grant admin,sql,queries,tables
+
+docker compose up -d pclited
 ```
 
-Then open <https://localhost:8443/console/> and sign in as `admin` (sees
-everything) or `reader` (cannot open the salary), with the passphrase you typed. The
-browser warns about the test certificate: accept it for this test only.
-Remove everything with `docker compose down -v`.
+The server listens on <https://localhost:8443>. The least you need to know
+about its settings ([.env.example](.env.example) lists all):
 
-curl, administration, problems and pipelines: [docs/USAGE.md](docs/USAGE.md#the-trial-instance).
+| Setting | Default | Meaning |
+|---|---|---|
+| `PCLITE_HOST_PORT` | `8443` | port on the host |
+| `PCLITE_TLS_CERT`, `PCLITE_TLS_KEY` | `/data/tls/server.crt`, `server.key` | the server's certificate and key |
+| `PCLITE_TLS_HOSTS` | empty | names and addresses of a self-signed certificate, comma separated |
+| `PCLITE_SERVER_KEYRING`, `PCLITE_DB_PATH` | set by Compose | the server keyring and the database |
+
+It is always TLS 1.3. With a certificate and key in `/data/tls` it uses
+them; without them it makes a self-signed certificate there on its first
+start (900 days, for localhost, 127.0.0.1, ::1, the host name and the names
+in `PCLITE_TLS_HOSTS`) and logs its fingerprint. To trust it:
+
+```sh
+docker compose cp pclited:/data/tls/server.crt server.crt
+curl --cacert server.crt https://localhost:8443/readyz
+```
+
+Sign in at <https://localhost:8443/console/> as `admin` to create tables
+and users. The seal, backups, the API and a throwaway trial instance:
+[docs/USAGE.md](docs/USAGE.md).
+
+## Use it as a library
+
+```sh
+go get github.com/leecorp-labs/PolyCipherLite
+```
+
+```go
+ring := keyring.New()                         // one key per purpose
+ring.Rotate("file:app")                       // the database file
+ring.Rotate("column:users.email")             // one sealed column
+sealed, _ := ring.SealWithPassphrase(pass)    // store it apart from the database
+
+aeadvfs.Register("app", ring, "file:app")     // every page encrypted
+db, _ := aeadvfs.Open("app.db", "app", nil)   // a *sql.DB
+
+d, _ := policy.New(db, policy.Policy{Tables: []policy.Table{{Name: "users", RowKey: "id",
+	Columns: []policy.Column{{Name: "email", Encrypted: true, Index: "email_idx"}, {Name: "nickname"}}}}}, ring)
+d.CreateTables(ctx)
+d.Insert(ctx, "users", policy.Row{"id": "1", "email": "ana@example.com", "nickname": "ana"})
+rows, _ := d.FindBy(ctx, "users", "email", "ana@example.com") // search a sealed column
+```
+
+The complete program, with its errors handled, is
+[examples/minimal](examples/minimal/main.go) (run by the tests). Rotation,
+re-encryption, backups and per-user keys: [docs/SDK.md](docs/SDK.md).
 
 ## Documentation
 
@@ -49,35 +93,23 @@ curl, administration, problems and pipelines: [docs/USAGE.md](docs/USAGE.md#the-
 - [PROPOSALS.md](PROPOSALS.md): ideas under discussion
 - [NON-GOALS.md](NON-GOALS.md): what the project will not do
 - [CHANGELOG.md](CHANGELOG.md): released changes
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): every command, test and tool
 - [SECURITY.md](SECURITY.md): how to report vulnerabilities
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute
 
 ## Development
 
-Docker Compose is the only interface for build, tests and tools. All services
-are in the `tools` profile.
+Docker Compose is the only interface; always with `--build`, since the images
+copy the source code.
 
-| Command | What it does |
-|---|---|
-| `docker compose run --rm --build build` | Builds and vets every package |
-| `docker compose run --rm --build test` | Runs the test suite with the race detector |
-| `docker compose run --rm --build demo-setup`, `demo-check` | Trial instance and its end-to-end check (see [Try it](#try-it)) |
-| `docker compose run --rm --build rekeytest` | Large re-encryption test: traffic, kills and damage, every value checked (`REKEY_ROWS`, `REKEY_BATCH`, `REKEY_KILLS`) |
-| `docker compose run --rm --build resiliencetest` | Resilience: re-encryption, restore and forced recovery killed at five points, every value checked |
-| `scripts/server-resilience.sh` | Server resilience: a real pclited killed five times during re-encryption (host, Compose only) |
-| `docker compose run --rm --build loadtest` | Load test: plain SQLite vs the encryption layers (`LOAD_SECONDS`, `LOAD_ROWS`, `LOAD_READERS`, `LOAD_ROUNDS`) |
-| `docker compose run --rm --build webtest` | Checks the web console exchange code (Node) against the Go vector |
-| `docker compose run --rm --build lint` | Runs golangci-lint (`golangci.yml`) |
-| `docker compose run --rm --build vulncheck` | Runs govulncheck and osv-scanner |
-| `docker compose run --rm --build bench` | Benchmarks the encrypting VFSs against SQLCipher (cgo, benchmark-only module) |
-| `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build tidy` | Runs `go mod tidy` and writes `go.mod`/`go.sum` back |
-| `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build fmt` | Formats the Go sources in place (`gofmt -w`) |
-| `docker compose build pclite` | Builds the final image (command-line tool) |
-| `docker compose build pclited` | Builds the API server image |
-| `FUZZTIME=5m docker compose run --rm --build fuzz` | Runs every fuzz target (default 30s each) |
+```sh
+docker compose run --rm --build test       # tests, with the race detector
+docker compose run --rm --build lint       # golangci-lint
+docker compose run --rm --build vulncheck  # govulncheck and osv-scanner
+```
 
-Use `--build`: the images copy the source code, so without it they test stale code.
-Verbose spike results: `docker compose run --rm --build test go test -v ./internal/filespike`.
+Every other command (trial instance, load and resilience tests, release
+binaries, the GitHub workflow): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## License
 

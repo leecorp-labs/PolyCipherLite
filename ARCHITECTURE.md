@@ -172,6 +172,7 @@ stable and are cited in code comments as `ARCHITECTURE Dnn`.
 | [D36](docs/decisions/D36-user-administration-through-the-api.md) | User administration through the API | 22 |
 | [D37](docs/decisions/D37-keys-the-server-manages.md) | Keys the server manages | 23 |
 | [D38](docs/decisions/D38-key-rotation-of-run-time-tables.md) | Key rotation and re-encryption | 24 |
+| [D39](docs/decisions/D39-key-dates-and-the-file-key.md) | Key dates and the file key | 25 |
 
 ## Threat model
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -80,6 +81,9 @@ func (o *opts) openRing() (*session, error) {
 }
 
 func (s *session) openDB(path string) (err error) {
+	if os.Getenv("SQLITE_TMPDIR") == "" { // the image has no /tmp; temporary files are encrypted
+		_ = os.Setenv("SQLITE_TMPDIR", filepath.Dir(path))
+	}
 	s.db, err = aeadvfs.Open(path, s.vfs, nil)
 	return err
 }

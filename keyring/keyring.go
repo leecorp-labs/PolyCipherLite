@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"sort"
 	"sync"
+	"time"
 )
 
 // KeySize is the size in bytes of every data key.
@@ -60,7 +61,12 @@ type Key struct {
 	purpose  string
 	id       uint32
 	material []byte
+	created  time.Time
 }
+
+// Created returns when the key was made by Rotate, or the zero time for a
+// key from a keyring sealed before dates were recorded.
+func (k Key) Created() time.Time { return k.created }
 
 // Purpose returns the purpose the key belongs to.
 func (k Key) Purpose() string { return k.purpose }
@@ -80,8 +86,28 @@ func (k Key) Derive(info string, n int) ([]byte, error) {
 }
 
 type purposeKeys struct {
-	active uint32
-	keys   map[uint32][]byte
+	active  uint32
+	keys    map[uint32][]byte
+	created map[uint32]int64 // Unix seconds; absent = unknown
+}
+
+func (pk *purposeKeys) createdAt(id uint32) time.Time {
+	if s, ok := pk.created[id]; ok {
+		return time.Unix(s, 0).UTC()
+	}
+	return time.Time{}
+}
+
+// clone copies pk, keys and dates.
+func (pk *purposeKeys) clone() *purposeKeys {
+	cp := &purposeKeys{active: pk.active, keys: make(map[uint32][]byte, len(pk.keys)), created: make(map[uint32]int64, len(pk.created))}
+	for id, material := range pk.keys {
+		cp.keys[id] = append([]byte(nil), material...)
+	}
+	for id, s := range pk.created {
+		cp.created[id] = s
+	}
+	return cp
 }
 
 // Keyring holds the data keys of every purpose. It is safe for concurrent use.
@@ -112,7 +138,7 @@ func (r *Keyring) Rotate(purpose string) (key Key, err error) {
 	defer r.mu.Unlock()
 	pk := r.purposes[purpose]
 	if pk == nil {
-		pk = &purposeKeys{keys: map[uint32][]byte{}}
+		pk = &purposeKeys{keys: map[uint32][]byte{}, created: map[uint32]int64{}}
 		r.purposes[purpose] = pk
 	}
 	if pk.active == math.MaxUint32 {
@@ -120,7 +146,12 @@ func (r *Keyring) Rotate(purpose string) (key Key, err error) {
 	}
 	pk.active++
 	pk.keys[pk.active] = material
-	return Key{purpose: purpose, id: pk.active, material: append([]byte(nil), material...)}, nil
+	now := r.opts.now().UTC().Truncate(time.Second)
+	if pk.created == nil {
+		pk.created = map[uint32]int64{}
+	}
+	pk.created[pk.active] = now.Unix()
+	return Key{purpose: purpose, id: pk.active, material: append([]byte(nil), material...), created: now}, nil
 }
 
 // Active returns the newest key of purpose, the one used to encrypt.
@@ -167,6 +198,7 @@ func (r *Keyring) Retire(purpose string, id uint32) (err error) {
 	}
 	clear(material)
 	delete(pk.keys, id)
+	delete(pk.created, id)
 	return nil
 }
 
@@ -183,7 +215,24 @@ func (r *Keyring) Lookup(purpose string, id uint32) (Key, error) {
 	if !ok {
 		return Key{}, ErrUnknownKey
 	}
-	return Key{purpose: purpose, id: id, material: append([]byte(nil), material...)}, nil
+	return Key{purpose: purpose, id: id, material: append([]byte(nil), material...), created: pk.createdAt(id)}, nil
+}
+
+// OlderThan lists, sorted, the purposes whose active key was made more than
+// age ago (by the keyring's clock, WithClock), and those whose date is
+// unknown: the keys an application should rotate. It changes nothing.
+func (r *Keyring) OlderThan(age time.Duration) []string {
+	limit := r.opts.now().Add(-age)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []string
+	for name, pk := range r.purposes {
+		if at := pk.createdAt(pk.active); at.IsZero() || at.Before(limit) {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Share returns a new keyring holding only the given purposes, with all their
@@ -214,10 +263,7 @@ func (r *Keyring) copyPurposes(out *Keyring, purposes []string) ([]Event, error)
 		if pk == nil {
 			return append(events, Event{Kind: EventShare, Purpose: p, Err: ErrUnknownPurpose}), ErrUnknownPurpose
 		}
-		cp := &purposeKeys{active: pk.active, keys: make(map[uint32][]byte, len(pk.keys))}
-		for id, material := range pk.keys {
-			cp.keys[id] = append([]byte(nil), material...)
-		}
+		cp := pk.clone()
 		out.purposes[p] = cp
 		events = append(events, Event{Kind: EventShare, Purpose: p, KeyID: pk.active})
 	}
@@ -305,11 +351,18 @@ func (pk *purposeKeys) conflicts(in *purposeKeys) bool {
 	return false
 }
 
-// add copies the key ids of in that pk lacks; the newest becomes active.
+// add copies the key ids of in that pk lacks, with their dates; the newest
+// becomes active.
 func (pk *purposeKeys) add(in *purposeKeys) {
+	if pk.created == nil {
+		pk.created = map[uint32]int64{}
+	}
 	for id, m := range in.keys {
 		if _, ok := pk.keys[id]; !ok {
 			pk.keys[id] = append([]byte(nil), m...)
+			if s, ok := in.created[id]; ok {
+				pk.created[id] = s
+			}
 		}
 	}
 	pk.active = max(pk.active, in.active)
