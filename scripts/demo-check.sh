@@ -72,6 +72,11 @@ NOTES="notes_$(date +%s)"
 call "admin creates a table, no passphrase" 201 "$ADMIN" POST /v1/tables \
 	"{\"name\":\"$NOTES\",\"row_key\":\"id\",\"columns\":[{\"name\":\"body\",\"encrypted\":true}]}"
 call "admin writes it at once (keys delivered)" 201 "$ADMIN" POST "/v1/tables/$NOTES/rows" '{"id":"n1","body":"secret note"}'
+call "admin rotates its keys" 200 "$ADMIN" POST "/v1/tables/$NOTES/rotate"
+call "admin re-encrypts the values" 200 "$ADMIN" POST "/v1/tables/$NOTES/reencrypt"
+has "the value was re-encrypted" '"values":1'
+call "the row opens with the new key" 200 "$ADMIN" GET "/v1/tables/$NOTES/rows/n1"
+has "the note is still readable" "secret note"
 call "no route lists keys" 404 "$ADMIN" GET /v1/keys
 
 call "admin deletes the row" 204 "$ADMIN" DELETE "/v1/tables/users/rows/$ID"

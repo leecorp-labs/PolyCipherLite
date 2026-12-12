@@ -73,6 +73,17 @@ func Register(name string, r *keyring.Keyring, purpose string) error {
 	return nil
 }
 
+// ErrVFS means a name that was not registered with Register: going on would
+// read or write files without this package's encryption.
+var ErrVFS = errors.New("aeadvfs: VFS not registered by this package")
+
+func checkVFS(name string) error {
+	if _, ok := vfs.Find(name).(*aeadVFS); !ok || name == "" {
+		return ErrVFS
+	}
+	return nil
+}
+
 func (v *aeadVFS) Open(name string, flags vfs.OpenFlag) (vfs.File, vfs.OpenFlag, error) {
 	if name == "" {
 		return v.OpenFilename(nil, flags)

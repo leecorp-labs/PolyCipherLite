@@ -190,6 +190,32 @@ curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X PUT https://localhost:
   -d '{"tables": {"patients": "write"}, "decrypt": ["patients"], "sql": true}'
 ```
 
+**Rotate keys and re-encrypt**
+([D38](decisions/D38-key-rotation-of-run-time-tables.md)). A rotation gives
+a table new keys for what is written from then on; users keep working.
+Existing values stay under the older keys until re-encrypted, a batch at a
+time, each value verified before and after it is written:
+
+```sh
+T=https://localhost:8443/v1/tables/patients
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X POST $T/rotate
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" $T/reencrypt            # {"pending": 1200}
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X POST $T/reencrypt    # up to 20 s; repeat until "done": true
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `PCLITE_KEY_ROTATION` | `off` | age after which tables get new keys (1h to 8760h) |
+| `PCLITE_REENCRYPT` | `manual` | `manual`: only the route above; `auto`: on schedule |
+| `PCLITE_REENCRYPT_INTERVAL` | `1h` | time between cycles (1m to 24h) |
+| `PCLITE_REENCRYPT_BUDGET` | `5m` | longest run per cycle |
+| `PCLITE_REENCRYPT_BATCH` | `500` | rows per transaction |
+| `PCLITE_REENCRYPT_WINDOW` | any time | `HH:MM-HH:MM`, time zone `TZ` (Compose default UTC) |
+
+Removing a user's `decrypt` rotates the tables concerned (`rotated` in the
+reply); re-encrypt them too, so keys the user may have copied stop opening
+the older values. The schedule runs inside pclited: no cron is needed.
+
 The plain `"passphrase"` form works while `PCLITE_LOGIN_PLAINTEXT` is on;
 otherwise send `{"sealed": {...}}` for a key from `POST /v1/admin/start`
 (use `pclited/admin/1`, bound to `user:<name>`), as the console does.

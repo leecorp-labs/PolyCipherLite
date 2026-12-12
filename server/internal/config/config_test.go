@@ -121,3 +121,47 @@ func TestDatabasesSettings(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
+
+// TestKeyRotationSetting: off by default; a duration between 1h and a year.
+func TestKeyRotationSetting(t *testing.T) {
+	base := map[string]string{"PCLITE_TLS_CERT": "c", "PCLITE_TLS_KEY": "k", "PCLITE_SERVER_KEYRING": "r", "PCLITE_DB_PATH": "d"}
+	get := func(extra string) func(string) string {
+		return func(k string) string {
+			if k == "PCLITE_KEY_ROTATION" {
+				return extra
+			}
+			return base[k]
+		}
+	}
+	for v, want := range map[string]time.Duration{"": 0, "off": 0, "720h": 720 * time.Hour} {
+		if c, err := config.FromEnv(get(v)); err != nil || c.KeyRotation != want {
+			t.Errorf("%q: %v %v", v, c.KeyRotation, err)
+		}
+	}
+	for _, v := range []string{"30m", "9000h", "monthly"} {
+		if _, err := config.FromEnv(get(v)); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%q accepted: %v", v, err)
+		}
+	}
+}
+
+// TestReencryptSettings: manual by default; limits are checked.
+func TestReencryptSettings(t *testing.T) {
+	load := func(k, v string) (config.Config, error) {
+		env := map[string]string{"PCLITE_TLS_CERT": "c", "PCLITE_TLS_KEY": "k", "PCLITE_SERVER_KEYRING": "r", "PCLITE_DB_PATH": "d", k: v}
+		return config.FromEnv(func(n string) string { return env[n] })
+	}
+	c, err := load("PCLITE_REENCRYPT", "")
+	if want := (config.Reencrypt{Interval: time.Hour, Budget: 5 * time.Minute, Batch: 500}); err != nil || c.Reencrypt != want {
+		t.Fatalf("defaults: %+v %v", c.Reencrypt, err)
+	}
+	if c, err := load("PCLITE_REENCRYPT", "auto"); err != nil || !c.Reencrypt.Auto {
+		t.Fatalf("auto: %+v %v", c.Reencrypt, err)
+	}
+	for k, v := range map[string]string{"PCLITE_REENCRYPT": "on", "PCLITE_REENCRYPT_INTERVAL": "1s", "PCLITE_REENCRYPT_BUDGET": "0s",
+		"PCLITE_REENCRYPT_BATCH": "0", "PCLITE_REENCRYPT_WINDOW": "2-5"} {
+		if _, err := load(k, v); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%s=%s accepted: %v", k, v, err)
+		}
+	}
+}

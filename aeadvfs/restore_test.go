@@ -122,3 +122,27 @@ func TestRestoreRefusesBadBackup(t *testing.T) {
 		})
 	}
 }
+
+// TestUnknownVFSRefused: a missing, mistyped or foreign VFS name is refused
+// before any file is created, so nothing is ever written unencrypted.
+func TestUnknownVFSRefused(t *testing.T) {
+	dir := t.TempDir()
+	name, _ := newVFS(t)
+	db := open(t, filepath.Join(dir, "a.db"), name, "WAL")
+	fill(t, db, 0, 10)
+	out := filepath.Join(dir, "copy.db")
+	ctx := context.Background()
+	for _, bad := range []string{"", "os", "no-such-vfs"} {
+		_, err1 := aeadvfs.Backup(ctx, db, out, aeadvfs.BackupOptions{VFS: bad})
+		_, err2 := aeadvfs.Open(out, bad, nil)
+		_, err3 := aeadvfs.Restore(ctx, db, out, aeadvfs.Anchor{}, aeadvfs.BackupOptions{VFS: bad})
+		for _, err := range []error{err1, err2, err3} {
+			if !errors.Is(err, aeadvfs.ErrVFS) {
+				t.Errorf("VFS %q: %v", bad, err)
+			}
+		}
+		if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("VFS %q left a file behind", bad)
+		}
+	}
+}

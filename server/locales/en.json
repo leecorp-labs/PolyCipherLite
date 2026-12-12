@@ -150,5 +150,8 @@
   "web.api_hint": "Every route of this server. {db} is the name of a database, {table} a table, {key} a row key, {name} a user or a query. Each answer is JSON; errors have a code and a message.",
   "web.decrypt": "Opens encrypted columns",
   "web.grant_tables": "creates tables",
-  "web.creator_hint": "You get the delete role on the new table and can open its encrypted columns. Its keys are created and kept by the server."
+  "web.creator_hint": "You get the delete role on the new table and can open its encrypted columns. Its keys are created and kept by the server.",
+  "err.keys_in_file": "the keys of this table are in the server keyring file: rotate them offline with pclite",
+  "err.no_encrypted_column": "the table has no encrypted column",
+  "err.reencrypt_busy": "a re-encryption is already running; try again shortly"
 }

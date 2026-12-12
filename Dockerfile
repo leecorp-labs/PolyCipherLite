@@ -77,6 +77,13 @@ FROM source AS loadtest
 RUN go build -o /usr/local/bin/pcl-load ./bench/load
 CMD ["pcl-load"]
 
+# --- large re-encryption test ----------------------------------------------------
+# ARCHITECTURE D38: rotates and re-encrypts a large table under traffic,
+# kills and damage, checking every value (bench/rekey). Never shipped.
+FROM source AS rekeytest
+RUN go build -o /usr/local/bin/pcl-rekey ./bench/rekey
+CMD ["pcl-rekey"]
+
 # --- web console tests ---------------------------------------------------------
 # The browser exchange code (WebCrypto X25519/HKDF/AES-GCM) against a vector
 # sealed by the Go code. Node only runs the tests; nothing of it ships.

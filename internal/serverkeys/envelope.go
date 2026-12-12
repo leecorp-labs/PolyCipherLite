@@ -161,6 +161,19 @@ func DecryptPurposes(src *keyring.Keyring, g Grants) []string {
 	return out
 }
 
+// PurposeTable returns the table of a column or table purpose, named as in
+// grants ("<table>" or "<db>.<table>").
+func PurposeTable(purpose string) (string, bool) {
+	if t, ok := strings.CutPrefix(purpose, "table:"); ok {
+		return t, true
+	}
+	rest, ok := strings.CutPrefix(purpose, "column:")
+	if i := strings.LastIndex(rest, "."); ok && i > 0 {
+		return rest[:i], true
+	}
+	return "", false
+}
+
 func decrypts(entry, purpose string) bool {
 	if t, c, ok := strings.Cut(entry, ":"); ok {
 		return purpose == "column:"+t+"."+c

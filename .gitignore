@@ -21,6 +21,7 @@ data/
 *.keyring.sealed
 *.pass
 *.grants
+*.envelope
 *.blocked
 revoked.list
 *.anchor

@@ -453,6 +453,27 @@ func TestRestoreReplaceDamaged(t *testing.T) {
 	if kept, _ := filepath.Glob(dbPath + ".damaged-*"); len(kept) == 0 {
 		t.Fatal("damaged file not kept")
 	}
+	checkAsideKept(t, x, common, raw)
+}
+
+// checkAsideKept: a recovery run again at once (a broken one, retried) sets
+// the current files aside under a new name and never overwrites the damaged
+// copy kept before.
+func checkAsideKept(t *testing.T, x *tool, common []string, damaged []byte) {
+	t.Helper()
+	for range 2 {
+		x.mustRun([]string{adminPass}, append([]string{"restore", "--replace", "--from", x.path("b.db")}, common...)...)
+	}
+	kept, _ := filepath.Glob(x.path("app.db") + ".damaged-*")
+	found := 0
+	for _, k := range kept {
+		if got, _ := os.ReadFile(k); bytes.Equal(got, damaged) {
+			found++
+		}
+	}
+	if len(kept) < 3 || found != 1 {
+		t.Fatalf("%d files aside, %d of them the damaged database", len(kept), found)
+	}
 }
 
 // TestPassphraseLength: new passphrases need 24 characters for the server's

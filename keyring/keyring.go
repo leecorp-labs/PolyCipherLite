@@ -15,6 +15,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"math"
 	"regexp"
@@ -47,6 +48,8 @@ var (
 	// ErrPurposeExists means Import was asked for a purpose the keyring
 	// already holds.
 	ErrPurposeExists = errors.New("keyring: purpose exists")
+	// ErrKeyConflict means Merge found one key id with two different keys.
+	ErrKeyConflict = errors.New("keyring: same key id, different key")
 )
 
 // purposeSyntax: lowercase ASCII, digits and ". _ : -", up to 128 bytes.
@@ -252,6 +255,64 @@ func (r *Keyring) Import(src *Keyring, purposes []string) (err error) {
 	}
 	tmp.purposes = map[string]*purposeKeys{} // moved, not wiped
 	return nil
+}
+
+// Merge copies the given purposes of src into this keyring, adding only the
+// key ids it lacks: a purpose it does not hold arrives whole, and one it
+// holds gains the newer keys, with the newest active. A key id present in
+// both with different material is refused (ErrKeyConflict) and nothing
+// changes. Every purpose merged (or refused) is reported to this keyring's
+// observer as EventImport.
+func (r *Keyring) Merge(src *Keyring, purposes []string) (err error) {
+	defer func() {
+		for _, p := range purposes {
+			r.emit(Event{Kind: EventImport, Purpose: p, Err: err})
+		}
+	}()
+	if src == r {
+		return nil
+	}
+	tmp, err := src.Share(purposes)
+	if err != nil {
+		return err
+	}
+	defer tmp.Wipe()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for p, in := range tmp.purposes {
+		if have := r.purposes[p]; have != nil && have.conflicts(in) {
+			return ErrKeyConflict
+		}
+	}
+	for p, in := range tmp.purposes {
+		if have := r.purposes[p]; have != nil {
+			have.add(in)
+			continue
+		}
+		r.purposes[p] = in
+		delete(tmp.purposes, p) // moved, not wiped
+	}
+	return nil
+}
+
+// conflicts reports a key id held by both with different material.
+func (pk *purposeKeys) conflicts(in *purposeKeys) bool {
+	for id, m := range in.keys {
+		if old, ok := pk.keys[id]; ok && subtle.ConstantTimeCompare(old, m) != 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// add copies the key ids of in that pk lacks; the newest becomes active.
+func (pk *purposeKeys) add(in *purposeKeys) {
+	for id, m := range in.keys {
+		if _, ok := pk.keys[id]; !ok {
+			pk.keys[id] = append([]byte(nil), m...)
+		}
+	}
+	pk.active = max(pk.active, in.active)
 }
 
 // Purposes returns the purposes of the keyring, sorted.

@@ -103,8 +103,8 @@ func (s *sessions) removeUser(user string) int {
 	return n
 }
 
-// refresh gives every session of user the grants g and the purposes of src
-// it lacks, without ending it.
+// refresh gives every session of user the grants g and the keys of
+// purposes in src it lacks (new purposes and newer keys), without ending it.
 func (s *sessions) refresh(user string, g serverkeys.Grants, src *keyring.Keyring, purposes []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,17 +112,7 @@ func (s *sessions) refresh(user string, g serverkeys.Grants, src *keyring.Keyrin
 		if sess.User != user {
 			continue
 		}
-		held := map[string]bool{}
-		for _, p := range sess.Keyring.Purposes() {
-			held[p] = true
-		}
-		var missing []string
-		for _, p := range purposes {
-			if !held[p] {
-				missing = append(missing, p)
-			}
-		}
-		if err := sess.Keyring.Import(src, missing); err != nil {
+		if err := sess.Keyring.Merge(src, purposes); err != nil {
 			return err
 		}
 		next := *sess // requests in flight keep the old grants

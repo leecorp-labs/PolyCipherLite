@@ -30,6 +30,9 @@ func Attach(c *sqlite3.Conn, schema, path, vfsName string) error {
 	if !schemaName.MatchString(schema) || schema == "main" || schema == "temp" {
 		return ErrSchema
 	}
+	if err := checkVFS(vfsName); err != nil {
+		return err
+	}
 	stmt, _, err := c.Prepare(`ATTACH DATABASE ? AS "` + schema + `"`)
 	if err != nil {
 		return err

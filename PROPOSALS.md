@@ -16,6 +16,7 @@ see the ROADMAP), and P5 and P7 are non-goals.
 | [P18. Split unseal passphrase](#p18-split-unseal-passphrase) | idea |
 | [P19. Pluggable authentication](#p19-pluggable-authentication) | idea |
 | [P22. Drop a whole purpose from a keyring](#p22-drop-a-whole-purpose-from-a-keyring) | idea |
+| [P23. Key rotation in the library](#p23-key-rotation-in-the-library) | in analysis |
 
 ## P13. Offline decryption of sealed values
 
@@ -112,3 +113,15 @@ shared keyring there is no way to remove one purpose: `Retire` refuses the
 active key and `Wipe` clears every purpose. Idea: `Keyring.Drop(purpose)`,
 audited, clearing every key of the purpose. Generic improvement; no current
 user needs it.
+
+## P23. Key rotation in the library
+
+Raised 2026-12-11. The library re-encrypts in batches, only when called
+([D38](docs/decisions/D38-key-rotation-of-run-time-tables.md)). Still to
+decide, for applications that embed it:
+
+- **Key age.** The keyring does not record when a key was created, so the
+  application must remember it.
+- **The file key.** It rotates only with a `VACUUM`, which rewrites the
+  whole file and blocks writers; doing it a few pages at a time needs a
+  study (WAL, anchors).

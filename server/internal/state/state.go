@@ -31,6 +31,12 @@ type Runtime struct {
 	// AddTable creates a table at run time (ARCHITECTURE D35, D37) and
 	// returns the new policy of that database; nil when not supported.
 	AddTable func(ctx context.Context, db string, t policy.Table, by string) (policy.Policy, error)
+	// RotateTable gives a table new keys and delivers them; Reencrypt seals
+	// again, for a limited time, values under older keys; PendingValues
+	// counts those left (ARCHITECTURE D38). nil when not supported.
+	RotateTable   func(ctx context.Context, db, table, by string) error
+	Reencrypt     func(ctx context.Context, db, table, by string) (Reencrypted, error)
+	PendingValues func(ctx context.Context, db, table string) (int, error)
 	// Users administers users through the API (ARCHITECTURE D36); nil when
 	// not supported.
 	Users *admin.Users
@@ -39,6 +45,13 @@ type Runtime struct {
 	// Enable enables the seal for good with a new sealed passphrase (it
 	// rewrites the server keyring); the gate closes the instance afterwards.
 	Enable func(passphrase []byte) error
+}
+
+// Reencrypted is the result of one run of re-encryption over a table.
+type Reencrypted struct {
+	Values     int  `json:"values"`     // sealed again with the active key, verified
+	Unreadable int  `json:"unreadable"` // do not open: left as they were
+	Done       bool `json:"done"`       // the whole table was covered
 }
 
 // Database is one database served by the instance.

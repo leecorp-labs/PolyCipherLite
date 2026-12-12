@@ -36,6 +36,13 @@ services:
       PCLITE_SEAL: ${PCLITE_SEAL:-off}
       PCLITE_UNSEAL_SOCKET: ${PCLITE_UNSEAL_SOCKET:-/data/unseal.sock}
       PCLITE_LOGIN_PLAINTEXT: ${PCLITE_LOGIN_PLAINTEXT:-on}
+      PCLITE_KEY_ROTATION: ${PCLITE_KEY_ROTATION:-off}
+      PCLITE_REENCRYPT: ${PCLITE_REENCRYPT:-manual}
+      PCLITE_REENCRYPT_INTERVAL: ${PCLITE_REENCRYPT_INTERVAL:-1h}
+      PCLITE_REENCRYPT_BUDGET: ${PCLITE_REENCRYPT_BUDGET:-5m}
+      PCLITE_REENCRYPT_BATCH: ${PCLITE_REENCRYPT_BATCH:-500}
+      PCLITE_REENCRYPT_WINDOW: ${PCLITE_REENCRYPT_WINDOW:-}
+      TZ: ${TZ:-UTC}
     volumes:
       - pclited-data:/data
 
@@ -124,6 +131,34 @@ services:
       LOAD_DIR: /load
     volumes:
       - loadtest-data:/load # real disk, so commits pay their fsync
+
+  rekeytest:
+    build:
+      context: .
+      target: rekeytest
+    profiles: [tools]
+    environment:
+      REKEY_ROWS: ${REKEY_ROWS:-1000000}
+      REKEY_BATCH: ${REKEY_BATCH:-500}
+      REKEY_KILLS: ${REKEY_KILLS:-10}
+      REKEY_DIR: /load
+    volumes:
+      - loadtest-data:/load # real disk, so commits pay their fsync
+
+  # The same program, breaking re-encryption, restore and forced recovery on
+  # purpose in five rounds (bench/rekey/resilience.go).
+  resiliencetest:
+    build:
+      context: .
+      target: rekeytest
+    profiles: [tools]
+    command: ["pcl-rekey", "resilience"]
+    environment:
+      REKEY_ROWS: ${REKEY_ROWS:-1000000}
+      REKEY_BATCH: ${REKEY_BATCH:-500}
+      REKEY_DIR: /load
+    volumes:
+      - loadtest-data:/load
 
   webtest:
     build:

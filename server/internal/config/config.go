@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
 )
 
 // Config is the server configuration.
@@ -49,6 +51,20 @@ type Config struct {
 	// WebConsole (PCLITE_WEB_CONSOLE, default on) serves the web SQL
 	// console under /console/ (ARCHITECTURE D27).
 	WebConsole bool
+	// KeyRotation is the age after which the keys of tables created at run
+	// time are rotated by the schedule (D38); 0 = off.
+	KeyRotation time.Duration
+	// Reencrypt is how values under older keys are sealed again (D38).
+	Reencrypt Reencrypt
+}
+
+// Reencrypt configures re-encryption (PCLITE_REENCRYPT*).
+type Reencrypt struct {
+	Auto     bool          // PCLITE_REENCRYPT: manual (default) or auto
+	Interval time.Duration // PCLITE_REENCRYPT_INTERVAL, default 1h: time between cycles (key ages are checked too)
+	Budget   time.Duration // PCLITE_REENCRYPT_BUDGET, default 5m: longest run per cycle
+	Batch    int           // PCLITE_REENCRYPT_BATCH, default 500: rows per transaction
+	Window   string        // PCLITE_REENCRYPT_WINDOW, "HH:MM-HH:MM": time of day of the automatic runs; empty = any
 }
 
 // Errors returned by FromEnv.
@@ -98,6 +114,12 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if err := parseStrikes(&c, getenv("PCLITE_STRIKE_LIMIT"), getenv("PCLITE_STRIKE_WINDOW")); err != nil {
+		return Config{}, err
+	}
+	if c.KeyRotation, err = parseRotation(getenv("PCLITE_KEY_ROTATION")); err != nil {
+		return Config{}, err
+	}
+	if c.Reencrypt, err = parseReencrypt(getenv); err != nil {
 		return Config{}, err
 	}
 	if err := checkRequired(c); err != nil {
@@ -177,5 +199,73 @@ func parseStrikes(c *Config, limit, window string) error {
 		}
 		c.StrikeWindow = d
 	}
+	return nil
+}
+
+// parseRotation reads PCLITE_KEY_ROTATION: empty or "off" = 0, otherwise a
+// Go duration between 1h and 8760h (a year).
+func parseRotation(v string) (time.Duration, error) {
+	if v == "" || v == "off" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < time.Hour || d > 8760*time.Hour {
+		return 0, fmt.Errorf("%w: PCLITE_KEY_ROTATION=%q (off, or between 1h and 8760h)", ErrInvalid, v)
+	}
+	return d, nil
+}
+
+func parseReencrypt(getenv func(string) string) (r Reencrypt, err error) {
+	r = Reencrypt{Interval: time.Hour, Budget: 5 * time.Minute, Window: getenv("PCLITE_REENCRYPT_WINDOW")}
+	if r.Auto, err = parseMode(getenv("PCLITE_REENCRYPT")); err != nil {
+		return r, err
+	}
+	if err := duration(getenv, "PCLITE_REENCRYPT_INTERVAL", &r.Interval, time.Minute, 24*time.Hour); err != nil {
+		return r, err
+	}
+	if err := duration(getenv, "PCLITE_REENCRYPT_BUDGET", &r.Budget, time.Second, 24*time.Hour); err != nil {
+		return r, err
+	}
+	if r.Batch, err = parseBatch(getenv("PCLITE_REENCRYPT_BATCH")); err != nil {
+		return r, err
+	}
+	if _, err := rotation.ParseWindow(r.Window); err != nil {
+		return r, fmt.Errorf("%w: PCLITE_REENCRYPT_WINDOW=%q (HH:MM-HH:MM)", ErrInvalid, r.Window)
+	}
+	return r, nil
+}
+
+func parseMode(v string) (auto bool, err error) {
+	switch v {
+	case "", "manual":
+		return false, nil
+	case "auto":
+		return true, nil
+	}
+	return false, fmt.Errorf("%w: PCLITE_REENCRYPT=%q (manual or auto)", ErrInvalid, v)
+}
+
+func parseBatch(v string) (int, error) {
+	if v == "" {
+		return 500, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 10000 {
+		return 0, fmt.Errorf("%w: PCLITE_REENCRYPT_BATCH=%q (1 to 10000)", ErrInvalid, v)
+	}
+	return n, nil
+}
+
+// duration reads a Go duration between low and high; empty keeps *d.
+func duration(getenv func(string) string, name string, d *time.Duration, low, high time.Duration) error {
+	v := getenv(name)
+	if v == "" {
+		return nil
+	}
+	got, err := time.ParseDuration(v)
+	if err != nil || got < low || got > high {
+		return fmt.Errorf("%w: %s=%q (between %s and %s)", ErrInvalid, name, v, low, high)
+	}
+	*d = got
 	return nil
 }

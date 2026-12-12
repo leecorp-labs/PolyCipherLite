@@ -150,5 +150,8 @@
   "web.api_hint": "Todas as rotas deste servidor. {db} é o nome de um banco, {table} uma tabela, {key} uma chave de linha, {name} um usuário ou uma consulta. Toda resposta é JSON; erros têm um código e uma mensagem.",
   "web.decrypt": "Abre colunas cifradas",
   "web.grant_tables": "cria tabelas",
-  "web.creator_hint": "Você recebe o papel delete na nova tabela e pode abrir as colunas cifradas dela. As chaves são criadas e guardadas pelo servidor."
+  "web.creator_hint": "Você recebe o papel delete na nova tabela e pode abrir as colunas cifradas dela. As chaves são criadas e guardadas pelo servidor.",
+  "err.keys_in_file": "as chaves desta tabela estão no arquivo de keyring do servidor: rotacione offline com o pclite",
+  "err.no_encrypted_column": "a tabela não tem coluna cifrada",
+  "err.reencrypt_busy": "já há uma recifragem em andamento; tente de novo em instantes"
 }

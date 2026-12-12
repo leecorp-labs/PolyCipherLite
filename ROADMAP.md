@@ -43,7 +43,8 @@ current stages are validated in use; until then the API may change.
 | 21 | Passphrase length rule: 24 characters for the server's secrets, 16 for users, at most 512 | done ([D34](docs/decisions/D34-passphrase-length.md)) |
 | 22 | Administration through the API and the web console: create tables (keys included), create users, change their grants, unblock, revoke; list of API routes | done ([D35](docs/decisions/D35-tables-created-at-run-time.md), [D36](docs/decisions/D36-user-administration-through-the-api.md)) |
 | 23 | Keys the server manages: no key shown or named, tables created without passphrase (keys in the database), access changed without the user's passphrase (envelopes), grant `tables` | done ([D37](docs/decisions/D37-keys-the-server-manages.md)) |
-| 24 | Web console templates: tables and queries to start from | planned |
+| 24 | Key rotation of run-time tables (by an administrator, on revocation, by age) and re-encryption in verified batches, manual or on schedule inside pclited; large test (`rekeytest`) | done ([D38](docs/decisions/D38-key-rotation-of-run-time-tables.md)) |
+| 25 | Web console templates: tables and queries to start from | planned |
 
 ## Next
 

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -78,13 +79,19 @@ func (o *opts) checkBackup(ctx context.Context, s *session, want aeadvfs.Anchor)
 }
 
 // setAside renames the database and its journal files to
-// "<db>.damaged-<UTC time>[-wal|-journal|-shm]" and returns the new name of
-// the database ("" when there was none).
+// "<db>.damaged-<UTC time>[-N][-wal|-journal|-shm]" and returns the new name
+// of the database ("" when there was none). A name already used gets the
+// next number: files set aside before, by a recovery broken and run again
+// within the same second, are never overwritten.
 func setAside(db string) (string, error) {
 	if _, err := os.Stat(db); errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
-	aside := db + ".damaged-" + time.Now().UTC().Format("20060102T150405Z")
+	base := db + ".damaged-" + time.Now().UTC().Format("20060102T150405Z")
+	aside := base
+	for n := 2; used(aside); n++ {
+		aside = fmt.Sprintf("%s-%d", base, n)
+	}
 	for _, suffix := range []string{"-wal", "-journal", "-shm", ""} {
 		err := os.Rename(db+suffix, aside+suffix)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -92,4 +99,14 @@ func setAside(db string) (string, error) {
 		}
 	}
 	return aside, nil
+}
+
+// used reports whether any file of the database name exists.
+func used(name string) bool {
+	for _, suffix := range []string{"", "-wal", "-journal", "-shm"} {
+		if _, err := os.Lstat(name + suffix); !errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }

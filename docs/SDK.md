@@ -45,6 +45,7 @@ old, _ := r2.Lookup("column:users.email", k.ID())   // keys survive rotation
 
 user, _ := r.Share([]string{"column:users.email"})   // a new keyring with some purposes
 _ = r.Import(other, []string{"column:notes.body"})    // copy purposes into an open keyring
+_ = r.Merge(newer, []string{"column:notes.body"})     // add newer keys of held purposes
 ```
 
 ## File layer
@@ -155,4 +156,24 @@ support, _ := admin.Share([]string{codec.Purpose("users", "email")}) // this use
 d, _ := policy.New(db, p, support, policy.WithAudit(audit))
 rows, _ := d.FindBy(ctx, "users", "email", "alice@example.com", "email", "nickname")
 _, err := d.Get(ctx, "users", 1, "salary") // policy.ErrNoAccess, audited
+```
+
+After a rotation, new values use the new key and older ones keep theirs.
+The library re-encrypts only when called, a few rows per transaction,
+while the table stays in use. Save the keyring **before** using the new key:
+
+```go
+next, _ := r.Share(r.Purposes())
+next.Rotate(codec.Purpose("users", "salary"))
+save(next)                       // sealed, on disk
+r.Merge(next, next.Purposes())   // only now is the new key used
+
+for b := (policy.Batch{}); !b.Done; {
+	// each value is verified before the commit; b.Unreadable ones are left alone
+	if b, err = d.ReencryptBatch(ctx, "users", b.Next, 500); err != nil {
+		return err // nothing of this batch was written; call again later
+	}
+}
+left, _ := d.PendingValues(ctx, "users") // values still under older keys
+check, _ := d.CheckTable(ctx, "users")   // opens every value and checks its blind index
 ```

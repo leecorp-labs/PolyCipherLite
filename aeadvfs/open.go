@@ -77,6 +77,9 @@ func reserve(c *sqlite3.Conn, schema string) (int, error) {
 // Open opens path through the VFS registered as vfsName, runs Setup on every
 // new connection, then init (may be nil) for the caller's own pragmas.
 func Open(path, vfsName string, init func(*sqlite3.Conn) error) (*sql.DB, error) {
+	if err := checkVFS(vfsName); err != nil {
+		return nil, err
+	}
 	u := url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: "vfs=" + url.QueryEscape(vfsName)}
 	return driver.Open(u.String(), func(c *sqlite3.Conn) error {
 		if err := Setup(c); err != nil {

@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
@@ -61,6 +62,10 @@ type Service struct {
 	decoy    []byte        // a sealed keyring nobody can open, for unknown users
 	strikes  strikes
 	blocked  map[string]bool // guarded by strikes.mu
+	// access is held for reading from the moment a login reads the grants
+	// until its session exists, and for writing while grants or keys change
+	// (ChangeAccess), so a session never misses a change.
+	access sync.RWMutex
 }
 
 // New prepares the service.
@@ -113,6 +118,8 @@ func (s *Service) Login(user string, passphrase []byte, remote string) (token st
 		s.limit.fail(user, now)
 		return "", nil, ErrBadLogin
 	}
+	s.access.RLock()
+	defer s.access.RUnlock()
 	grants, err := s.grants(user)
 	if err != nil {
 		r.Wipe()

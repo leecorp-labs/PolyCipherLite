@@ -24,35 +24,62 @@ func ensureKeyStore(ctx context.Context, db *sql.DB) error {
 	return err
 }
 
-// loadStoredKeys imports every stored keyring into ring.
-func loadStoredKeys(ctx context.Context, db *sql.DB, ring *keyring.Keyring, w keyring.Wrapper) error {
+// loadStoredKeys merges every stored keyring into the server keyring and
+// records, per purpose, when its newest key was stored (for rotation).
+func (i *Instance) loadStoredKeys(ctx context.Context, db *sql.DB) error {
 	if err := ensureKeyStore(ctx, db); err != nil {
 		return err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT sealed FROM `+keysTable+` ORDER BY id`)
+	rows, err := db.QueryContext(ctx, `SELECT sealed, created_at FROM `+keysTable+` ORDER BY id`)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var sealed []byte
-		if err := rows.Scan(&sealed); err != nil {
+		var at string
+		if err := rows.Scan(&sealed, &at); err != nil {
 			return err
 		}
-		if err := importSealed(ring, sealed, w); err != nil {
+		when, _ := time.Parse(time.RFC3339, at) // a bad date only makes the key look old
+		if err := i.mergeSealed(sealed, when); err != nil {
 			return err
 		}
 	}
 	return rows.Err()
 }
 
-func importSealed(ring *keyring.Keyring, sealed []byte, w keyring.Wrapper) error {
-	r, err := keyring.Open(sealed, w)
+func (i *Instance) mergeSealed(sealed []byte, when time.Time) error {
+	r, err := keyring.Open(sealed, i.store)
 	if err != nil {
 		return err
 	}
 	defer r.Wipe()
-	return ring.Import(r, r.Purposes())
+	purposes := r.Purposes()
+	if err := i.ring.Merge(r, purposes); err != nil {
+		return err
+	}
+	for _, p := range purposes {
+		if cur, ok := i.rotated[p]; !ok || when.After(cur) {
+			i.rotated[p] = when
+		}
+	}
+	return nil
+}
+
+// saveKeys stores the given purposes of r as one new row and merges them
+// into the server keyring.
+func (i *Instance) saveKeys(ctx context.Context, db *sql.DB, r *keyring.Keyring, by string) error {
+	sealed, err := r.Seal(i.store)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if _, err := db.ExecContext(ctx, `INSERT INTO `+keysTable+` (sealed, created_by, created_at) VALUES (?, ?, ?)`,
+		sealed, by, now.Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return i.mergeSealed(sealed, now)
 }
 
 // storeNewKeys creates a key for each purpose the server keyring lacks,
@@ -73,13 +100,5 @@ func (i *Instance) storeNewKeys(ctx context.Context, db *sql.DB, purposes []stri
 	if len(fresh.Purposes()) == 0 {
 		return nil
 	}
-	sealed, err := fresh.Seal(i.store)
-	if err != nil {
-		return err
-	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO `+keysTable+` (sealed, created_by, created_at) VALUES (?, ?, ?)`,
-		sealed, by, time.Now().UTC().Format(time.RFC3339)); err != nil {
-		return err
-	}
-	return ring.Import(fresh, fresh.Purposes())
+	return i.saveKeys(ctx, db, fresh, by)
 }

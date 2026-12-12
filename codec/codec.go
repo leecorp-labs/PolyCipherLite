@@ -165,6 +165,17 @@ func (c *Column) BlindIndex(plaintext []byte) ([]byte, error) {
 	return mac.Sum(nil), nil
 }
 
+// ActivePrefix returns the first bytes of every value sealed with the active
+// key, so a query can find the others without opening them:
+// substr(col, 1, len(prefix)) <> prefix.
+func (c *Column) ActivePrefix() ([]byte, error) {
+	id, err := c.aeads.Keyring().ActiveID(c.aeads.Purpose())
+	if err != nil {
+		return nil, err
+	}
+	return binary.LittleEndian.AppendUint32(append([]byte(magic), version), id), nil
+}
+
 // KeyID returns the key id a sealed value carries, or ErrFormat.
 func KeyID(sealed []byte) (uint32, error) {
 	if !IsSealed(sealed) {

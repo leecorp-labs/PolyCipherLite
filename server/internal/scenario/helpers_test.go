@@ -23,6 +23,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/locales"
 )
@@ -43,6 +44,7 @@ type site struct {
 	h                                         http.Handler
 	close                                     func()
 	log                                       bytes.Buffer
+	rotation                                  rotation.Settings // zero = manual
 }
 
 func newSite(t *testing.T) *site {
@@ -88,11 +90,23 @@ func (s *site) start(t *testing.T) error {
 		_ = inst.Close()
 		return err
 	}
+	users := &admin.Users{Dir: s.users, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
+	settings := s.rotation
+	if settings.Batch == 0 {
+		settings = rotation.Settings{Batch: 100, Budget: 20 * time.Second}
+	}
+	rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: settings}
+	if err := rot.Deliver(inst.StoredPurposes()); err != nil {
+		return err
+	}
+	run, stop := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); rot.Run(run) }()
 	rt := &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(),
-		AddTable: inst.AddTable, Users: &admin.Users{Dir: s.users, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}}
+		AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending}
 	texts, _ := locales.Load()
 	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: func() *state.Runtime { return rt }})
-	s.close = func() { logins.Close(); _ = inst.Close() }
+	s.close = func() { stop(); <-stopped; logins.Close(); _ = inst.Close() }
 	t.Cleanup(s.close)
 	return nil
 }

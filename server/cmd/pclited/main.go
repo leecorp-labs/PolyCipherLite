@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the image has no time zone files (PCLITE_REENCRYPT_WINDOW)
 
 	"github.com/leecorp-labs/PolyCipherLite/internal/harden"
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
@@ -22,6 +23,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/config"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/tlsconf"
 	"github.com/leecorp-labs/PolyCipherLite/server/locales"
@@ -157,10 +159,12 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 			return nil, err
 		}
 		users := &admin.Users{Dir: cfg.UsersDir, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
+		rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: rotationSettings(cfg)}
+		stop := startRotation(rot, inst.StoredPurposes(), log)
 		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(),
 			DefaultName: inst.MainName(), More: inst.Databases(),
-			AddTable: inst.AddTable, Users: users,
-			Close: func() { logins.Close(); clear(users.GrantsKey); _ = inst.Close() },
+			AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending,
+			Close: func() { stop(); logins.Close(); clear(users.GrantsKey); _ = inst.Close() },
 			Enable: func(newPass []byte) error {
 				if err := inst.PersistSeal(newPass, cfg.KeyringFile); err != nil {
 					return err
@@ -169,6 +173,28 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 				return nil
 			}}, nil
 	}
+}
+
+func rotationSettings(cfg config.Config) rotation.Settings {
+	r := cfg.Reencrypt
+	w, _ := rotation.ParseWindow(r.Window) // validated by config
+	return rotation.Settings{MaxAge: cfg.KeyRotation, Auto: r.Auto, Interval: r.Interval, Budget: r.Budget, Batch: r.Batch, Window: w}
+}
+
+// startRotation delivers the stored keys (a crash may have come between a
+// rotation and its delivery) and runs the schedule (D38) until the returned
+// function is called.
+func startRotation(rot *rotation.Service, stored []string, log *audit.Log) (stop func()) {
+	if err := rot.Deliver(stored); err != nil {
+		log.Write(audit.Record{Event: "keys.deliver", Error: err.Error()}) // tried again before any re-encryption
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rot.Run(ctx)
+	}()
+	return func() { cancel(); <-done }
 }
 
 // sweep ends expired sessions every minute, wiping their keys.

@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
@@ -61,8 +62,9 @@ type Config struct {
 // Instance is the open state of the server.
 type Instance struct {
 	ring      *keyring.Keyring
-	store     keyring.Wrapper // seals the keys of tables created at run time (D37)
-	mu        sync.Mutex      // serializes changes of the policies
+	store     keyring.Wrapper      // seals the keys of tables created at run time (D37)
+	mu        sync.Mutex           // serializes changes of the policies and keys
+	rotated   map[string]time.Time // newest stored key per purpose (pcl_keys)
 	main      *database
 	more      map[string]*database
 	pepper    []byte
@@ -80,7 +82,7 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	if err != nil {
 		return nil, err
 	}
-	inst = &Instance{ring: ring}
+	inst = &Instance{ring: ring, rotated: map[string]time.Time{}}
 	defer func() {
 		if err != nil {
 			_ = inst.Close()

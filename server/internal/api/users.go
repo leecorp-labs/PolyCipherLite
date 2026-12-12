@@ -93,8 +93,9 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, rt *state.Ru
 		return
 	}
 	err := errNotSupported
+	var revoked []string
 	if rt.Users != nil {
-		if err = rt.Users.SetGrants(req.grants(name)); errors.Is(err, os.ErrNotExist) {
+		if revoked, err = rt.Users.SetGrants(req.grants(name)); errors.Is(err, os.ErrNotExist) {
 			err = errUnknownUser
 		}
 	}
@@ -103,7 +104,13 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, rt *state.Ru
 		s.adminFail(w, r, err)
 		return
 	}
-	s.reply(w, http.StatusOK, map[string]string{"user": name})
+	// Keys the user may have copied stop opening new values (D38).
+	rotated, offline, err := rotateRevoked(r.Context(), rt, revoked, sess.User)
+	if err != nil {
+		s.adminFail(w, r, err)
+		return
+	}
+	s.reply(w, http.StatusOK, map[string]any{"user": name, "rotated": rotated, "rotate_offline": offline})
 }
 
 func (s *server) unblockUser(w http.ResponseWriter, r *http.Request, rt *state.Runtime) {

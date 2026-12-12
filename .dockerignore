@@ -18,6 +18,7 @@ PERSONAL.md
 **/*.keyring.sealed
 **/*.pass
 **/*.grants
+**/*.envelope
 **/*.blocked
 **/revoked.list
 **/*.anchor

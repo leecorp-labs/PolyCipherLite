@@ -56,7 +56,7 @@ names one.
 - **Limits.** The table keys in `pcl_keys` and the grants key both derive
   from the pepper key: rotating `server:pepper` invalidates them (it
   already invalidated every user). Revoking a decrypt grant drops the keys
-  from the envelope, but a user who copied them keeps them: rotate and
-  re-encrypt when that matters. Rotating the keys of a run-time table is
-  not covered yet. Moving a database to another server needs that server
+  from the envelope, but a user who copied them keeps them; revoking now
+  rotates the table ([D38](D38-key-rotation-of-run-time-tables.md)), so
+  those copies stop opening new values. Moving a database to another server needs that server
   keyring.

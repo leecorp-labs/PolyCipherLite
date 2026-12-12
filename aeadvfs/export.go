@@ -52,6 +52,11 @@ func Export(ctx context.Context, db *sql.DB, path string, opts ExportOptions) (a
 	if insecure && !opts.AllowPlaintext {
 		return Anchor{}, ErrPlaintextRefused
 	}
+	if !insecure {
+		if err := checkVFS(opts.To); err != nil {
+			return Anchor{}, err
+		}
+	}
 	if _, err := os.Stat(path); err == nil {
 		return Anchor{}, os.ErrExist
 	}

@@ -118,7 +118,7 @@ func (i *Instance) openDatabase(ctx context.Context, c DatabaseConfig, namespace
 	if err = d.addStoredTables(ctx); err != nil {
 		return d, err
 	}
-	if err = loadStoredKeys(ctx, d.db, ring, i.store); err != nil { // D37
+	if err = i.loadStoredKeys(ctx, d.db); err != nil { // D37
 		return d, err
 	}
 	if err = checkAnchor(ctx, d.db, c.Anchor); err != nil {

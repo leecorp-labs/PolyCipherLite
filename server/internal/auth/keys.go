@@ -129,9 +129,17 @@ func mergeTables(a, b []string) []string {
 	return out
 }
 
+// ChangeAccess runs fn while no login is reading grants or keys and no other
+// change runs: every change of grants, envelopes or keys goes through it.
+func (s *Service) ChangeAccess(fn func() error) error {
+	s.access.Lock()
+	defer s.access.Unlock()
+	return fn()
+}
+
 // Refresh gives the live sessions of user new grants and the keys of src
 // that the grants let the user decrypt (D37), for example after the user
-// created a table.
+// created a table or after a key rotation (D38).
 func (s *Service) Refresh(user string, g serverkeys.Grants, src *keyring.Keyring) error {
 	err := s.sessions.refresh(user, g, src, serverkeys.DecryptPurposes(src, g))
 	s.write(audit.Record{Event: "auth.sessions_refreshed", User: user, Error: errText(err)})

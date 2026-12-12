@@ -63,11 +63,9 @@ func storedTables(ctx context.Context, db *sql.DB) ([]policy.Table, error) {
 func (i *Instance) AddTable(ctx context.Context, dbName string, t policy.Table, by string) (policy.Policy, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	d := i.main
-	if dbName != "" && dbName != i.main.name {
-		if d = i.more[dbName]; d == nil {
-			return policy.Policy{}, ErrUnknownDatabase
-		}
+	d, err := i.database(dbName)
+	if err != nil {
+		return policy.Policy{}, err
 	}
 	next := d.policy
 	next.Tables = append(append([]policy.Table(nil), d.policy.Tables...), t)

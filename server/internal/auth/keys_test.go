@@ -40,14 +40,18 @@ func TestLegacyUserMigrates(t *testing.T) {
 }
 
 // TestRefreshGivesKeysToLiveSessions: Refresh adds the keys of new decrypt
-// grants to a live session and swaps its grants, without a new login.
+// grants, and newer keys of held ones (a rotation), to a live session and
+// swaps its grants, without a new login.
 func TestRefreshGivesKeysToLiveSessions(t *testing.T) {
 	f := newFixture(t)
 	token, sess, err := f.login("alice", "alice pass", "10.0.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := keyring.New()
+	server, err := sess.Keyring.Share([]string{"column:users.email"}) // the server holds the same keys
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, p := range []string{"column:users.email", "column:notes.body", "column:notes.title", "column:other.x"} {
 		if _, err := server.Rotate(p); err != nil {
 			t.Fatal(err)
@@ -66,5 +70,8 @@ func TestRefreshGivesKeysToLiveSessions(t *testing.T) {
 	want := []string{"column:notes.body", "column:notes.title", "column:users.email"}
 	if p := got.Keyring.Purposes(); !slices.Equal(p, want) {
 		t.Fatalf("session purposes = %v; want %v", p, want)
+	}
+	if id, _ := got.Keyring.ActiveID("column:users.email"); id != 2 {
+		t.Fatalf("rotated key not delivered: active %d", id)
 	}
 }

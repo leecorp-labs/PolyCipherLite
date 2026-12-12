@@ -6,15 +6,23 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-First version, not released yet. Stages 0 to 23 of the
+First version, not released yet. Stages 0 to 24 of the
 [ROADMAP](ROADMAP.md); each links to its decision in
 [docs/decisions/](docs/decisions/).
+
+### Fixed
+
+- `aeadvfs`: an empty or unknown VFS name in `Open`, `Attach`, `Backup`,
+  `Restore` and `Export` is refused (`ErrVFS`); it used to read or write
+  the file without encryption.
+- `pclite restore --replace`: a recovery run again within the same second
+  overwrote the damaged files set aside by the first one.
 
 ### Added
 
 **Library (pure Go, no CGO)**
 - `keyring`: random data keys per purpose, rotation, retirement, sharing
-  per user, import into an open keyring, sealing under an Argon2id
+  per user, import and merge into an open keyring, sealing under an Argon2id
   passphrase (optional pepper) or a `Wrapper`, audit observer.
 - `aeadvfs`: VFS sealing every page of the database, WAL and journal
   (XChaCha20-Poly1305 over Adiantum); integrity anchors, continuous
@@ -59,10 +67,15 @@ First version, not released yet. Stages 0 to 23 of the
   each user gets the keys of the columns they may open (`decrypt`) in an
   envelope sealed to their own key pair, changed without their passphrase;
   older users are migrated at their first login.
+- Key rotation of tables created at run time: by an administrator, when a
+  user's decrypt grant is revoked, and by age (`PCLITE_KEY_ROTATION`).
+- Re-encryption in verified batches while the table is in use, by hand or
+  on a schedule inside the server (`PCLITE_REENCRYPT*`); in the library,
+  `policy.ReencryptBatch`, `PendingValues` and `CheckTable`.
 
 **Tools and documentation**
 - Docker Compose services for build, tests, lint, vulnerability checks,
-  fuzzing, benchmarks, a load test, the web console check and a trial
-  instance with an end-to-end check.
+  fuzzing, benchmarks, a load test, a large re-encryption test, a resilience test, the web
+  console check and a trial instance with an end-to-end check.
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.

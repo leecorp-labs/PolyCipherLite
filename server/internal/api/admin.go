@@ -13,6 +13,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/admin"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 )
 
@@ -31,6 +32,8 @@ func (s *server) routeAdmin(mux *http.ServeMux) {
 	s.route(mux, "POST", "/v1/admin/start", s.open(s.adminStart))
 	for _, base := range []string{"/v1", "/v1/db/{db}"} {
 		s.routes(mux, base+"/tables", []methodHandler{{"GET", s.open(s.listTables)}, {"POST", s.open(s.createTable)}})
+		s.route(mux, "POST", base+"/tables/{table}/rotate", s.open(s.rotateTable))
+		s.routes(mux, base+"/tables/{table}/reencrypt", []methodHandler{{"GET", s.open(s.pendingValues)}, {"POST", s.open(s.reencryptTable)}})
 	}
 	s.routes(mux, "/v1/users", []methodHandler{{"GET", s.open(s.listUsers)}, {"POST", s.open(s.createUser)}})
 	s.route(mux, "PUT", "/v1/users/{name}", s.open(s.updateUser))
@@ -193,6 +196,10 @@ var adminErrors = []struct {
 	{errSecret, http.StatusBadRequest, "bad_secret"},
 	{errNotSupported, http.StatusNotImplemented, "not_supported"},
 	{instance.ErrTableExists, http.StatusConflict, "table_exists"},
+	{rotation.ErrBusy, http.StatusConflict, "reencrypt_busy"},
+	{instance.ErrUnknownTable, http.StatusNotFound, "unknown_table"},
+	{instance.ErrKeysInFile, http.StatusConflict, "keys_in_file"},
+	{instance.ErrNoEncrypted, http.StatusBadRequest, "no_encrypted_column"},
 	{policy.ErrInvalidPolicy, http.StatusBadRequest, "bad_table"},
 	{serverkeys.ErrUserExists, http.StatusConflict, "user_exists"},
 	{serverkeys.ErrUserName, http.StatusBadRequest, "bad_user_name"},

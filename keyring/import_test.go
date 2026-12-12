@@ -60,3 +60,33 @@ func TestImportRefusals(t *testing.T) {
 		t.Fatalf("refused import changed the keyring: %v", p)
 	}
 }
+
+// TestMergeAddsNewerKeys: Merge brings new purposes whole and new key ids of
+// held purposes, with the newest active; a conflicting key id changes nothing.
+func TestMergeAddsNewerKeys(t *testing.T) {
+	server := keyring.New(fast)
+	mustRotate(t, server, "column:a.x")
+	session, _ := server.Share([]string{"column:a.x"}, fast)
+	mustRotate(t, server, "column:a.x") // key 2, after the share
+	mustRotate(t, server, "column:b.y")
+	if err := session.Merge(server, []string{"column:a.x", "column:b.y"}); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := session.ActiveID("column:a.x"); err != nil || id != 2 {
+		t.Fatalf("active after merge: %d %v", id, err)
+	}
+	if _, err := session.Lookup("column:a.x", 1); err != nil {
+		t.Fatalf("old key lost: %v", err)
+	}
+	if _, err := session.ActiveID("column:b.y"); err != nil {
+		t.Fatalf("new purpose not merged: %v", err)
+	}
+	other := keyring.New(fast)
+	mustRotate(t, other, "column:a.x") // id 1, other material
+	if err := session.Merge(other, []string{"column:a.x"}); !errors.Is(err, keyring.ErrKeyConflict) {
+		t.Fatalf("conflict: %v", err)
+	}
+	if id, _ := session.ActiveID("column:a.x"); id != 2 {
+		t.Fatalf("refused merge changed the keyring: %d", id)
+	}
+}

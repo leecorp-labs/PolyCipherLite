@@ -66,6 +66,9 @@ func fileURI(path, vfsName string) string {
 // the anchor of the copy. Store the anchor with the backup.
 func Backup(ctx context.Context, db *sql.DB, path string, opts BackupOptions) (a Anchor, err error) {
 	defer func() { opts.audit(Event{Kind: EventBackup, Path: path, Anchor: a, Err: err}) }()
+	if err := checkVFS(opts.VFS); err != nil { // before anything is written
+		return Anchor{}, err
+	}
 	if err := raw(ctx, db, func(c rawConn) error { return c.Backup("main", fileURI(path, opts.VFS)) }); err != nil {
 		return Anchor{}, err
 	}
@@ -77,6 +80,9 @@ func Backup(ctx context.Context, db *sql.DB, path string, opts BackupOptions) (a
 // the stored one. On any error db is left unchanged.
 func Restore(ctx context.Context, db *sql.DB, path string, want Anchor, opts BackupOptions) (a Anchor, err error) {
 	defer func() { opts.audit(Event{Kind: EventRestore, Path: path, Anchor: a, Err: err}) }()
+	if err := checkVFS(opts.VFS); err != nil {
+		return Anchor{}, err
+	}
 	got, err := anchorOf(ctx, path, opts.VFS)
 	if err != nil {
 		return Anchor{}, err

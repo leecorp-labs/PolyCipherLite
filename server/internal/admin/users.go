@@ -128,26 +128,89 @@ func (u *Users) Create(g serverkeys.Grants, passphrase []byte) error {
 // SetGrants replaces the grants of an existing user, keeping its access id
 // and public key, seals its envelope again for the new grants, and ends its
 // sessions so the new grants apply at the next login. A user made before
-// D37 gets its envelope at its next login.
-func (u *Users) SetGrants(g serverkeys.Grants) error {
-	if err := u.checkDecrypt(g); err != nil {
+// D37 gets its envelope at its next login. It returns the purposes the user
+// held and no longer may decrypt: rotate them so copies of their keys stop
+// opening new values (D38).
+func (u *Users) SetGrants(g serverkeys.Grants) (revoked []string, err error) {
+	err = u.Auth.ChangeAccess(func() error {
+		revoked, err = u.setGrants(g)
 		return err
+	})
+	return revoked, err
+}
+
+func (u *Users) setGrants(g serverkeys.Grants) (revoked []string, err error) {
+	if err := u.checkDecrypt(g); err != nil {
+		return nil, err
 	}
 	old, err := u.grants(g.User)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	g.ID, g.PublicKey = old.ID, old.PublicKey
 	if err := u.write(g); err != nil {
-		return err
+		return nil, err
 	}
 	u.Auth.EndSessions(g.User, "grants changed")
-	return nil
+	still := map[string]bool{}
+	for _, p := range serverkeys.DecryptPurposes(u.Ring, g) {
+		still[p] = true
+	}
+	for _, p := range serverkeys.DecryptPurposes(u.Ring, old) {
+		if !still[p] {
+			revoked = append(revoked, p)
+		}
+	}
+	return revoked, nil
+}
+
+// KeysChanged gives every user who may decrypt one of purposes the newest
+// keys (after a rotation, D38): live sessions first, in memory, so no
+// session meets values under a key it lacks; then the envelopes. Users made
+// before D37 get them at their next login.
+func (u *Users) KeysChanged(purposes []string) error {
+	changed := map[string]bool{}
+	for _, p := range purposes {
+		changed[p] = true
+	}
+	return u.Auth.ChangeAccess(func() error {
+		list, err := u.List()
+		if err != nil {
+			return err
+		}
+		var errs []error
+		var users []serverkeys.Grants
+		for _, in := range list {
+			g, err := u.grants(in.Name)
+			if err != nil || len(g.PublicKey) == 0 || !anyIn(serverkeys.DecryptPurposes(u.Ring, g), changed) {
+				continue // an unreadable grants file already refuses the login
+			}
+			users = append(users, g)
+			errs = append(errs, u.Auth.Refresh(g.User, g, u.Ring))
+		}
+		for _, g := range users {
+			errs = append(errs, u.writeEnvelope(g))
+		}
+		return errors.Join(errs...)
+	})
+}
+
+func anyIn(list []string, set map[string]bool) bool {
+	for _, p := range list {
+		if set[p] {
+			return true
+		}
+	}
+	return false
 }
 
 // GrantCreator gives the creator of a table the delete role and the keys of
 // that table, in its files and its live sessions.
 func (u *Users) GrantCreator(user, table string) error {
+	return u.Auth.ChangeAccess(func() error { return u.grantCreator(user, table) })
+}
+
+func (u *Users) grantCreator(user, table string) error {
 	g, err := u.grants(user)
 	if err != nil {
 		return err
@@ -170,11 +233,7 @@ func (u *Users) GrantCreator(user, table string) error {
 // promise keys the envelope lacks.
 func (u *Users) write(g serverkeys.Grants) error {
 	if len(g.PublicKey) > 0 {
-		ef, err := serverkeys.SealEnvelope(u.Ring, u.GrantsKey, g)
-		if err != nil {
-			return err
-		}
-		if err := serverkeys.WriteEnvelope(u.Dir, g.User, ef); err != nil {
+		if err := u.writeEnvelope(g); err != nil {
 			return err
 		}
 	}
@@ -183,4 +242,12 @@ func (u *Users) write(g serverkeys.Grants) error {
 		return err
 	}
 	return serverkeys.WriteGrants(u.Dir, g.User, data)
+}
+
+func (u *Users) writeEnvelope(g serverkeys.Grants) error {
+	ef, err := serverkeys.SealEnvelope(u.Ring, u.GrantsKey, g)
+	if err != nil {
+		return err
+	}
+	return serverkeys.WriteEnvelope(u.Dir, g.User, ef)
 }
