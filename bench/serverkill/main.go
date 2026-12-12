@@ -9,6 +9,8 @@
 //	pcl-serverkill traffic         write and read until the server came back
 //	pcl-serverkill check ROWS      check every row (confirmed writes on stdin)
 //	pcl-serverkill finish ROWS     wait until nothing is left, then check
+//	pcl-serverkill load SECONDS    API load profile (LOAD_CLIENTS, LOAD_ROWS)
+//	pcl-serverkill load-reencrypt SECONDS   the same while re-encrypting
 //
 // Settings: SERVER (default https://pclited:8443), CA (/data/tls/ca.crt),
 // DEMO_PASSPHRASE (the passphrase of admin and of the reader it creates).
@@ -51,12 +53,14 @@ func main() {
 		arg, _ = strconv.ParseFloat(os.Args[2], 64)
 	}
 	var run = map[string]func() error{
-		"setup":   func() error { return c.setup(int(arg)) },
-		"rotate":  func() error { return c.call("admin", "POST", "/v1/tables/"+table+"/rotate", nil, nil) },
-		"wait":    func() error { return c.wait(arg) },
-		"traffic": c.traffic,
-		"check":   func() error { return c.check(int(arg), readAcked()) },
-		"finish":  func() error { return c.finish(int(arg)) },
+		"setup":          func() error { return c.setup(int(arg)) },
+		"rotate":         func() error { return c.call("admin", "POST", "/v1/tables/"+table+"/rotate", nil, nil) },
+		"wait":           func() error { return c.wait(arg) },
+		"traffic":        c.traffic,
+		"check":          func() error { return c.check(int(arg), readAcked()) },
+		"finish":         func() error { return c.finish(int(arg)) },
+		"load":           func() error { return c.load(arg, false) },
+		"load-reencrypt": func() error { return c.load(arg, true) },
 	}[os.Args[1]]
 	if run == nil {
 		fail(fmt.Errorf("unknown command %q", os.Args[1]))

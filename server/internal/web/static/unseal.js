@@ -32,7 +32,8 @@ async function call(method, path, body) {
 async function showState() {
   const open = await fetch("/readyz", { cache: "no-store" }).then((r) => r.ok, () => false);
   const setup = await fetch("/v1/setup", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {}), () => ({}));
-  $("new").hidden = !setup.needed; // a new instance is set up first
+  if (setup.needed) location.replace("setup.html"); // a new instance is set up first
+  $("new").hidden = !setup.needed;
   $("unseal").hidden = open || Boolean(setup.needed);
   $("open").hidden = !open;
 }
@@ -59,6 +60,7 @@ $("unseal").addEventListener("submit", async (ev) => {
     await unseal(passphrase);
     say(t("web.unseal_done"));
     await showState();
+    setTimeout(() => location.replace("./"), 1500); // on to the sign-in
   } catch (e) {
     say(e.message);
     await showState();

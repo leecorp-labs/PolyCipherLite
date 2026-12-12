@@ -82,14 +82,14 @@ func (c *client) do(method, path, token string, in, out any) error {
 			return err
 		}
 	}
-	req, err := http.NewRequest(method, c.base+path, &body)
+	req, err := http.NewRequest(method, c.base+path, &body) // #nosec G704 -- the test server named by SERVER
 	if err != nil {
 		return err
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	res, err := c.http.Do(req)
+	res, err := c.http.Do(req) // #nosec G704 -- the test server named by SERVER
 	if err != nil {
 		return errors.Join(errTransport, err)
 	}

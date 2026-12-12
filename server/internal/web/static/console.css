@@ -26,6 +26,7 @@ input, textarea { font: inherit; color: var(--fg); background: var(--panel); bor
 .card { display: grid; gap: 10px; max-width: 420px; margin: 40px auto; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .card label { display: grid; gap: 4px; }
 #sealed, #new { margin: 0; padding: 4px 16px; color: var(--sealed); }
+#keys-section { margin-top: 28px; display: grid; gap: 10px; }
 .notice { margin: 0; padding: 10px 12px; border-left: 3px solid var(--warn); background: var(--bg); }
 a { color: var(--accent); }
 #tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }

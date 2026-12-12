@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/api"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/locales"
 )
 
@@ -92,5 +93,39 @@ func TestConsoleTexts(t *testing.T) {
 		if !strings.HasPrefix(k, "web.") {
 			t.Errorf("leaked key %s", k)
 		}
+	}
+}
+
+// TestEntryPage: the address alone leads to the setup of a new instance, to
+// the unseal page while sealed, and to the sign-in once open.
+func TestEntryPage(t *testing.T) {
+	texts, err := locales.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := false
+	current := func() *state.Runtime {
+		if open {
+			return &state.Runtime{}
+		}
+		return nil
+	}
+	_, f := setupHandler(t)
+	cases := []struct {
+		name string
+		opts api.Options
+		want string
+	}{
+		{"new", api.Options{Texts: texts, WebConsole: true, Current: current, Setup: f}, "/console/setup.html"},
+		{"sealed", api.Options{Texts: texts, WebConsole: true, Current: current}, "/console/unseal.html"},
+	}
+	for _, c := range cases {
+		if rec := get(api.New(c.opts), "/", ""); rec.Code != 302 || rec.Header().Get("Location") != c.want {
+			t.Errorf("%s: %d %q", c.name, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	open = true
+	if rec := get(api.New(api.Options{Texts: texts, WebConsole: true, Current: current}), "/", ""); rec.Header().Get("Location") != "/console/" {
+		t.Errorf("open: %q", rec.Header().Get("Location"))
 	}
 }

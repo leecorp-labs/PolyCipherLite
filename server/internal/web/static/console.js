@@ -42,6 +42,8 @@ async function api(method, path, body) {
 async function showSealed() {
   const open = await fetch("/readyz", { cache: "no-store" }).then((r) => r.ok, () => true);
   const setup = await fetch("/v1/setup", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {}), () => ({}));
+  if (setup.needed) location.replace("setup.html"); // a new instance is set up first
+  else if (!open) location.replace("unseal.html"); // a sealed one is opened first
   $("new").hidden = !setup.needed;
   $("sealed").hidden = open || Boolean(setup.needed);
 }

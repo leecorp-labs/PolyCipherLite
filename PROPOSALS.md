@@ -56,8 +56,26 @@ the largest cost. Next, each measured against the same baseline:
   longest write waited 3 to 7 seconds while the others went on. (Waits of
   30 to 150 seconds seen through pclited the same day came from TCP
   retransmissions on the test host's container network, not from SQLite.)
-- A load profile of the API itself (login, routes, console) next to the
-  library workloads.
+- A load profile of the API itself: built (`pcl-serverkill load` and
+  `load-reencrypt`, see docs/DEVELOPMENT.md). Measured 2026-12-12, 10,000
+  rows, 8 clients through TLS, on a shared host:
+
+  | Operation | req/s | p99 | longest | during re-encryption: req/s, p99, longest |
+  |---|---|---|---|---|
+  | read a row | 5,630 | 4.0 ms | 71 ms | 6,264, 3.7 ms, 13 ms |
+  | find by sealed column | 5,165 | 4.1 ms | 7 ms | 5,678, 3.8 ms, 10 ms |
+  | update a row | 4,482 | 10.4 ms | 1.3 s | 1,682, 34 ms, 71 ms |
+  | insert a row | 1,938 | 18.2 ms | 0.6 s | 932, 42 ms, 79 ms |
+  | SQL console | 7,147 | 3.5 ms | 7 ms | 7,269, 3.4 ms, 6 ms |
+  | login | 1 per second by design | 65 ms | | (Argon2id, and per-user limits) |
+
+  Reading is not slowed by re-encryption. Writing runs at about half the
+  rate while a re-encryption runs without pause (the console's button, or
+  a table always rotated), with p99 near 35 ms. Without it, a few writes
+  wait 0.6 to 1.3 s while the others go on: writers take SQLite's single
+  write lock in no order (the queue below would serve them in turn).
+- Monitoring: no metrics endpoint yet; planned as stage 28 of the
+  [ROADMAP](ROADMAP.md) (Prometheus metrics and pprof profiles).
 
 ## P15. Cipher profiles per database
 

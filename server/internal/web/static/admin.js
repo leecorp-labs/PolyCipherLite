@@ -219,6 +219,68 @@ async function loadRoutes() {
     ...res.routes.map((r) => row([r.method, r.path])));
 }
 
+// ---- table keys (D38) -----------------------------------------------------
+
+// loadKeys lists the tables of the database that have encrypted columns,
+// with their key operations (administrators only).
+async function loadKeys() {
+  const res = await ctx.api("GET", ctx.dbPath() + "/tables?all=1");
+  const list = $("keys-list");
+  list.replaceChildren(row([ctx.t("web.table_name"), ctx.t("web.keys_state"), ""], true));
+  for (const tb of res.tables.filter((x) => x.columns.some((c) => c.kind === "encrypted"))) list.append(keyRow(tb.name));
+}
+
+function keyRow(name) {
+  const state = el("span", "—");
+  const path = ctx.dbPath() + "/tables/" + encodeURIComponent(name);
+  const ops = [
+    ["web.keys_pending", "secondary", () => pending(path, state)],
+    ["web.keys_rotate", "secondary", () => rotate(path, name, state)],
+    ["web.keys_reencrypt", "", () => reencrypt(path, state)],
+  ];
+  const actions = el("span");
+  for (const [label, cls, fn] of ops) {
+    const b = el("button", ctx.t(label), cls);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      for (const x of actions.querySelectorAll("button")) x.disabled = true;
+      fn().catch(ctx.handle).finally(() => { for (const x of actions.querySelectorAll("button")) x.disabled = false; });
+    });
+    actions.append(b);
+  }
+  const tr = row([name, state, actions]);
+  tr.lastChild.className = "actions";
+  return tr;
+}
+
+async function pending(path, state) {
+  const res = await ctx.api("GET", path + "/reencrypt");
+  state.textContent = res.pending === 0 ? ctx.t("web.keys_all_new") : res.pending + " " + ctx.t("web.keys_left");
+}
+
+async function rotate(path, name, state) {
+  if (!window.confirm(ctx.t("web.keys_confirm") + " " + name)) return;
+  await ctx.api("POST", path + "/rotate");
+  ctx.say(ctx.t("web.keys_rotated"));
+  await pending(path, state);
+}
+
+// reencrypt calls the route until the whole table is covered; each call
+// runs at most 20 seconds on the server.
+async function reencrypt(path, state) {
+  let total = 0;
+  let unreadable = 0;
+  for (;;) {
+    const res = await ctx.api("POST", path + "/reencrypt");
+    total += res.values;
+    unreadable += res.unreadable;
+    state.textContent = total + " " + ctx.t("web.keys_done_so_far");
+    if (res.done) break;
+  }
+  ctx.say(unreadable ? unreadable + " " + ctx.t("web.keys_unreadable") : ctx.t("web.done"));
+  await pending(path, state);
+}
+
 // ---- setup ----------------------------------------------------------------
 
 // initAdmin wires the panes once; show(tab) loads a pane when it opens.
@@ -232,7 +294,10 @@ export function initAdmin(context) {
 }
 
 export async function show(tab) {
-  if (tab === "tables") resetTableForm();
+  if (tab === "tables") {
+    resetTableForm();
+    if (!$("keys-section").hidden) await loadKeys(); // administrators only
+  }
   if (tab === "users") { resetUserForm(); await loadUsers(); }
   if (tab === "api") await loadRoutes();
 }

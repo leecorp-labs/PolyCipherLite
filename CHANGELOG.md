@@ -72,7 +72,10 @@ First version, not released yet. Stages 0 to 26 of the
   `/console/setup.html` creates, once, the server keyring under an unseal
   passphrase that is never stored, and the first administrator; without it,
   pclited refuses to start on a new instance and says how to create it.
-- Unseal page in the web console (`/console/unseal.html`).
+- Unseal page in the web console (`/console/unseal.html`). The address
+  alone opens the console, which goes to the setup of a new instance.
+- Table keys in the console (administrators): count the values under old
+  keys, rotate, re-encrypt to the end, with the cost explained.
 - Every path of pclited has a default under `/data` (keyring, database,
   users, certificate), so the image starts with no setting.
 - New passphrases need 24 characters for the server's secrets and 16 for
@@ -95,7 +98,8 @@ First version, not released yet. Stages 0 to 26 of the
 - GitHub Actions workflow over the Compose services; release binaries
   (`dist`) for Linux amd64 and arm64.
 - Docker Compose services for build, tests, lint, vulnerability checks,
-  fuzzing, benchmarks, a load test, a large re-encryption test, resilience tests of the library, the tool and the server, the web
+  fuzzing, benchmarks, a load test, a large re-encryption test, resilience tests of the library, the tool and the server, an API load
+  profile, the web
   console check and a trial instance with an end-to-end check.
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.

@@ -36,8 +36,12 @@ async function showState() {
   $("done").hidden = needed;
 }
 
+// userName is the rule of the server for user names (they name files).
+const userName = /^[a-z][a-z0-9._-]{0,62}$/;
+
 // check refuses, before anything is sent, what the server would refuse.
-function check(unseal, unseal2, pass, pass2) {
+function check(admin, unseal, unseal2, pass, pass2) {
+  if (!userName.test(admin)) return t("web.user_name_rule");
   if (unseal !== unseal2 || pass !== pass2) return t("web.mismatch");
   if (chars(unseal) < 24) return t("web.setup_unseal_short");
   if (chars(pass) < 16) return t("web.setup_admin_short");
@@ -61,13 +65,14 @@ $("setup").addEventListener("submit", async (ev) => {
   const fields = ["unseal", "unseal2", "adminpass", "adminpass2"].map((id) => $(id));
   const [unseal, unseal2, pass, pass2] = fields.map((f) => f.value);
   const admin = $("admin").value.trim();
-  const problem = check(unseal, unseal2, pass, pass2);
+  const problem = check(admin, unseal, unseal2, pass, pass2);
   if (problem) { say(problem); return; }
   for (const f of fields) f.value = ""; // never kept in the page
   say(t("web.setup_wait"));
   try {
     await create(admin, unseal, pass);
     say(t("web.setup_done"));
+    setTimeout(() => location.replace("./"), 1500); // on to the sign-in
   } catch (e) {
     say(e.message);
   }

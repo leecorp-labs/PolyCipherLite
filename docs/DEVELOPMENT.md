@@ -35,3 +35,14 @@ Nothing is published.
 
 Use `--build`: the images copy the source code, so without it they test stale code.
 Verbose spike results: `docker compose run --rm --build test go test -v ./internal/filespike`.
+
+API load profile, on a trial instance (README of the trial in
+[USAGE.md](USAGE.md#the-trial-instance)):
+
+```sh
+docker compose run --rm --build -T resilienceclient setup 10000
+docker compose run --rm -T -e LOAD_ROWS=10000 resilienceclient load 10            # seconds per operation
+docker compose run --rm -T -e LOAD_ROWS=10000 resilienceclient load-reencrypt 10  # the same while re-encrypting
+```
+
+`LOAD_CLIENTS` sets the clients (default 8).
