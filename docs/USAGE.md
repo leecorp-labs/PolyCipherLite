@@ -293,6 +293,60 @@ curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X PUT https://localhost:
 | `PCLITE_WAL_HARD_LIMIT` | `1GB` | above it, writes pause (up to 5 s) until the WAL is truncated; `0` = off |
 | `PCLITE_WRITE_QUEUE` | `on` | writes of each database wait their turn instead of competing |
 
+### Settings at run time and the emergency seal
+
+The `PCLITE_KEY_ROTATION` and `PCLITE_REENCRYPT_*` settings of
+[Administration](#administration), the session lifetime, the
+[strikes](#strikes-unblock-and-revoke) and the plain login are changed the same way, in the
+Settings tab or with `PUT /v1/settings`, one group at a time
+([D42](decisions/D42-settings-at-run-time-and-emergency-seal.md)):
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X PUT https://localhost:8443/v1/settings -d '{
+  "access": {"session_ttl_s": 1800, "strike_limit": 5, "strike_window_s": 900, "login_plaintext": false}
+}'
+```
+
+| Group | Fields (bounds) |
+|---|---|
+| `rotation` | `key_rotation_hours` (0 or 1 to 8760), `reencrypt_auto`, `reencrypt_interval_s` (60 to 86400), `reencrypt_budget_s` (1 to 86400), `reencrypt_batch` (1 to 10000), `reencrypt_window` (`HH:MM-HH:MM` or empty) |
+| `access` | `session_ttl_s` (1 to 28800), `strike_limit` (0 to 1000), `strike_window_s` (1 to 86400), `login_plaintext` |
+| `writes` | see [Writes and the WAL](#writes-and-the-wal) |
+
+**Emergency seal.** The Seal now button (or `POST /v1/seal`) ends every
+session and closes the databases at once; the instance opens again only
+with the unseal passphrase at `/console/unseal.html`. With a passphrase
+file configured, restarting the server opens it again by itself.
+
+### Databases from the console
+
+An administrator creates a database in the database bar of the console or
+with the API, with no passphrase; it opens again on every start
+([D43](decisions/D43-databases-created-at-run-time.md)). Its file is
+`<name>.db` next to the main database:
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" https://localhost:8443/v1/databases -d '{"name": "sales"}'
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" https://localhost:8443/v1/db/sales/tables -d '{...}'
+```
+
+### Links between tables
+
+A column can hold the row key of another table of the same database
+([D44](decisions/D44-links-between-tables.md)): a **link by id** (plain,
+a SQL foreign key: direct joins, and a row others point to cannot be
+deleted, 409 `linked`) or a **blind link** (encrypted, with an optional
+blind index to find the rows that point to one). A value with no target is
+refused (409 `link_target`):
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" https://localhost:8443/v1/tables -d '{
+  "name": "visits", "row_key": "id",
+  "columns": [{"name": "patient_id", "references": "patients"},
+              {"name": "patient", "encrypted": true, "index": "patient_idx", "references": "patients"}]
+}'
+```
+
 ### Named queries
 
 An administrator writes the SQL once; clients run it by name and send only

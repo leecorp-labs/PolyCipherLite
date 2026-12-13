@@ -26,6 +26,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/settings"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/setup"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/tlsconf"
@@ -148,8 +149,7 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 			DBPath: cfg.DBPath, DBPurpose: cfg.DBPurpose, AnchorFile: cfg.AnchorFile,
 			ContinuousAnchorFile: cfg.ContinuousAnchorFile,
 			PolicyFile:           cfg.PolicyFile,
-			Tuning: state.Tuning{CheckpointMS: cfg.Writes.Checkpoint.Milliseconds(), SoftLimitMB: cfg.Writes.SoftLimitMB,
-				HardLimitMB: cfg.Writes.HardLimitMB, WriteQueue: cfg.Writes.Queue},
+			Settings:             settings.Defaults(cfg),
 		}
 		if passphrase == nil {
 			ic.PassphraseFile = cfg.PassphraseFile
@@ -169,16 +169,19 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 				return nil, err
 			}
 		}
-		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: cfg.SessionTTL, Audit: log, Keys: inst.Keyring(),
-			StrikeLimit: cfg.StrikeLimit, StrikeWindow: cfg.StrikeWindow})
+		cur, _ := inst.Settings()
+		ttl, strikes, window := settings.Access(cur.Access)
+		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: ttl, Audit: log, Keys: inst.Keyring(),
+			StrikeLimit: strikes, StrikeWindow: window})
 		if err != nil {
 			_ = inst.Close()
 			return nil, err
 		}
 		users := &admin.Users{Dir: cfg.UsersDir, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
-		rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: rotationSettings(cfg)}
+		rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: settings.Rotation(cur.Rotation)}
+		plaintext := settings.Follow(inst, logins, rot)
 		stop := startRotation(rot, inst.StoredPurposes(), log)
-		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst,
+		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst, CreateDatabase: inst.AddDatabase, LoginPlaintext: plaintext,
 			DefaultName: inst.MainName(), More: inst.Databases(),
 			AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending,
 			Close: func() { stop(); logins.Close(); clear(users.GrantsKey); _ = inst.Close() },
@@ -190,12 +193,6 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 				return nil
 			}}, nil
 	}
-}
-
-func rotationSettings(cfg config.Config) rotation.Settings {
-	r := cfg.Reencrypt
-	w, _ := rotation.ParseWindow(r.Window) // validated by config
-	return rotation.Settings{MaxAge: cfg.KeyRotation, Auto: r.Auto, Interval: r.Interval, Budget: r.Budget, Batch: r.Batch, Window: w}
 }
 
 // startRotation delivers the stored keys (a crash may have come between a

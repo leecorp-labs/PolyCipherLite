@@ -34,12 +34,20 @@
       <button type="button" role="tab" data-tab="settings" class="admin-only" hidden data-t="web.tab_settings"></button>
       <button type="button" role="tab" data-tab="api" data-t="web.tab_api"></button>
     </nav>
-    <div id="pane-sql" class="pane split">
-    <aside>
+    <div id="dbbar" class="bar dbbar">
       <label for="database" data-t="web.database"></label>
       <select id="database"></select>
+      <span class="admin-only db-new" hidden>
+        <input id="db-name" placeholder="sales" pattern="[a-z][a-z0-9_]*" maxlength="31" aria-label="">
+        <button id="db-create" type="button" class="secondary" data-t="web.db_create"></button>
+      </span>
+      <span class="hint admin-only" hidden data-t="web.db_hint"></span>
+    </div>
+    <div id="pane-sql" class="pane split">
+    <aside>
       <h2 data-t="web.tables"></h2>
       <ul id="tables"></ul>
+      <p id="tables-none" class="hint" hidden data-t="web.no_tables"></p>
       <h2 data-t="web.queries"></h2>
       <ul id="queries"></ul>
     </aside>
@@ -77,27 +85,44 @@
     </div>
 
     <div id="pane-tables" class="pane" hidden>
-      <h2 data-t="web.new_table"></h2>
-      <p class="hint" data-t="web.new_table_hint"></p>
-      <div class="bar">
-        <label><span data-t="web.table_name"></span> <input id="nt-name" placeholder="patients"></label>
-        <label><span data-t="web.row_key"></span> <input id="nt-key" value="id"></label>
-        <label><input id="nt-auto" type="checkbox"> <span data-t="web.auto_key"></span></label>
-        <label><input id="nt-tablekey" type="checkbox"> <span data-t="web.table_key"></span></label>
-      </div>
-      <div class="grid"><table id="nt-columns"></table></div>
-      <div class="bar">
-        <button id="nt-add" type="button" class="secondary" data-t="web.add_column"></button>
-      </div>
-      <p class="hint" data-t="web.creator_hint"></p>
-      <div class="bar">
-        <button id="nt-create" type="button" data-t="web.create_table"></button>
-      </div>
-      <div id="keys-section" class="admin-only" hidden>
+      <section class="block">
+        <h2 data-t="web.tables_of_db"></h2>
+        <p id="tb-empty" class="hint" hidden data-t="web.no_tables"></p>
+        <div id="tb-list" class="cards"></div>
+      </section>
+
+      <section class="block">
+        <h2 data-t="web.new_table"></h2>
+        <p class="hint" data-t="web.new_table_hint"></p>
+        <div class="form-grid">
+          <label><span data-t="web.table_name"></span> <input id="nt-name" placeholder="patients" pattern="[a-z][a-z0-9_]*"></label>
+          <label><span data-t="web.row_key"></span> <input id="nt-key" value="id"></label>
+          <label class="inline"><input id="nt-auto" type="checkbox"> <span data-t="web.auto_key"></span></label>
+          <label class="inline"><input id="nt-tablekey" type="checkbox"> <span data-t="web.table_key"></span></label>
+        </div>
+        <p class="hint" data-t="web.row_key_hint"></p>
+        <div class="grid"><table id="nt-columns" class="form-table"></table></div>
+        <div class="bar">
+          <button id="nt-add" type="button" class="secondary" data-t="web.add_column"></button>
+        </div>
+        <dl class="types">
+          <dt data-t="web.type_plain"></dt><dd data-t="web.type_plain_hint"></dd>
+          <dt data-t="web.type_encrypted"></dt><dd data-t="web.type_encrypted_hint"></dd>
+          <dt data-t="web.type_link"></dt><dd data-t="web.type_link_hint"></dd>
+          <dt data-t="web.type_blind_link"></dt><dd data-t="web.type_blind_link_hint"></dd>
+        </dl>
+        <p class="hint" data-t="web.creator_hint"></p>
+        <div class="bar">
+          <button id="nt-create" type="button" data-t="web.create_table"></button>
+        </div>
+      </section>
+
+      <section id="keys-section" class="block admin-only" hidden>
         <h2 data-t="web.keys_title"></h2>
         <p class="hint" data-t="web.keys_hint"></p>
+        <p id="keys-empty" class="hint" hidden data-t="web.keys_none"></p>
         <div class="grid"><table id="keys-list"></table></div>
-      </div>
+      </section>
     </div>
 
     <div id="pane-users" class="pane" hidden>
@@ -125,26 +150,74 @@
     </div>
 
     <div id="pane-settings" class="pane" hidden>
-      <h2 data-t="web.settings_writes"></h2>
-      <p class="hint" data-t="web.settings_hint"></p>
-      <p class="hint" id="st-source"></p>
-      <div class="settings">
-        <label><span data-t="web.st_checkpoint"></span> <input id="st-checkpoint" type="number" min="10" max="60000" step="10"></label>
-        <p class="hint" data-t="web.st_checkpoint_hint"></p>
-        <label><span data-t="web.st_soft"></span> <input id="st-soft" type="number" min="0" max="1048576"></label>
-        <p class="hint" data-t="web.st_soft_hint"></p>
-        <label><span data-t="web.st_hard"></span> <input id="st-hard" type="number" min="0" max="1048576"></label>
-        <p class="hint" data-t="web.st_hard_hint"></p>
-        <label><input id="st-queue" type="checkbox"> <span data-t="web.st_queue"></span></label>
-        <p class="hint" data-t="web.st_queue_hint"></p>
-      </div>
-      <div class="bar">
-        <button id="st-save" type="button" data-t="web.settings_save"></button>
-        <button id="st-reload" type="button" class="secondary" data-t="web.settings_reload"></button>
-      </div>
-      <h2 data-t="web.wal_title"></h2>
-      <p class="hint" data-t="web.wal_hint"></p>
-      <div class="grid"><table id="st-wal"></table></div>
+      <p class="hint" data-t="web.settings_intro"></p>
+
+      <section class="block">
+        <h2 data-t="web.settings_writes"></h2>
+        <p class="hint" data-t="web.settings_hint"></p>
+        <p class="hint source" id="st-source-writes"></p>
+        <div class="settings">
+          <label><span data-t="web.st_checkpoint"></span> <input id="st-checkpoint" type="number" min="10" max="60000" step="10"></label>
+          <p class="hint" data-t="web.st_checkpoint_hint"></p>
+          <label><span data-t="web.st_soft"></span> <input id="st-soft" type="number" min="0" max="1048576"></label>
+          <p class="hint" data-t="web.st_soft_hint"></p>
+          <label><span data-t="web.st_hard"></span> <input id="st-hard" type="number" min="0" max="1048576"></label>
+          <p class="hint" data-t="web.st_hard_hint"></p>
+          <label><input id="st-queue" type="checkbox"> <span data-t="web.st_queue"></span></label>
+          <p class="hint" data-t="web.st_queue_hint"></p>
+        </div>
+        <div class="bar"><button id="st-save-writes" type="button" data-t="web.settings_save"></button></div>
+      </section>
+
+      <section class="block">
+        <h2 data-t="web.settings_rotation"></h2>
+        <p class="hint source" id="st-source-rotation"></p>
+        <div class="settings">
+          <label><span data-t="web.st_rot_age"></span> <input id="st-rot-age" type="number" min="0" max="8760"></label>
+          <p class="hint" data-t="web.st_rot_age_hint"></p>
+          <label><span data-t="web.st_rot_auto"></span>
+            <select id="st-rot-auto"><option value="manual" data-t="web.st_rot_manual"></option><option value="auto" data-t="web.st_rot_automatic"></option></select></label>
+          <p class="hint" data-t="web.st_rot_auto_hint"></p>
+          <label><span data-t="web.st_rot_interval"></span> <input id="st-rot-interval" type="number" min="1" max="1440"></label>
+          <p class="hint" data-t="web.st_rot_interval_hint"></p>
+          <label><span data-t="web.st_rot_budget"></span> <input id="st-rot-budget" type="number" min="1" max="86400"></label>
+          <p class="hint" data-t="web.st_rot_budget_hint"></p>
+          <label><span data-t="web.st_rot_batch"></span> <input id="st-rot-batch" type="number" min="1" max="10000"></label>
+          <p class="hint" data-t="web.st_rot_batch_hint"></p>
+          <label><span data-t="web.st_rot_window"></span> <input id="st-rot-window" placeholder="02:00-05:00"></label>
+          <p class="hint" data-t="web.st_rot_window_hint"></p>
+        </div>
+        <div class="bar"><button id="st-save-rotation" type="button" data-t="web.settings_save"></button></div>
+      </section>
+
+      <section class="block">
+        <h2 data-t="web.settings_access"></h2>
+        <p class="hint source" id="st-source-access"></p>
+        <div class="settings">
+          <label><span data-t="web.st_ttl"></span> <input id="st-ttl" type="number" min="1" max="480" step="any"></label>
+          <p class="hint" data-t="web.st_ttl_hint"></p>
+          <label><span data-t="web.st_strikes"></span> <input id="st-strikes" type="number" min="0" max="1000"></label>
+          <p class="hint" data-t="web.st_strikes_hint"></p>
+          <label><span data-t="web.st_strike_window"></span> <input id="st-strike-window" type="number" min="1" max="1440" step="any"></label>
+          <p class="hint" data-t="web.st_strike_window_hint"></p>
+          <label><input id="st-plain" type="checkbox"> <span data-t="web.st_plain"></span></label>
+          <p class="hint" data-t="web.st_plain_hint"></p>
+        </div>
+        <div class="bar"><button id="st-save-access" type="button" data-t="web.settings_save"></button></div>
+      </section>
+
+      <section class="block">
+        <h2 data-t="web.wal_title"></h2>
+        <p class="hint" data-t="web.wal_hint"></p>
+        <div class="grid"><table id="st-wal"></table></div>
+        <div class="bar"><button id="st-reload" type="button" class="secondary" data-t="web.settings_reload"></button></div>
+      </section>
+
+      <section class="block danger-zone">
+        <h2 data-t="web.seal_title"></h2>
+        <p class="hint" data-t="web.seal_hint"></p>
+        <div class="bar"><button id="st-seal" type="button" class="danger" data-t="web.seal_now"></button></div>
+      </section>
     </div>
 
     <div id="pane-api" class="pane" hidden>

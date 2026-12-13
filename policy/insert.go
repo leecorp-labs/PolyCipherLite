@@ -35,6 +35,9 @@ func (d *DB) Insert(ctx context.Context, tableName string, row Row) (any, error)
 		return nil, err
 	}
 	err = d.write(func() error {
+		if err := d.checkLinks(ctx, d.sql, t, row); err != nil {
+			return err
+		}
 		_, err := t.insertRow(ctx, d.sql, append([]string{t.def.RowKey}, names...), append([]any{key}, args...))
 		return err
 	})
@@ -58,6 +61,9 @@ func (d *DB) insertAuto(ctx context.Context, t *table, row Row) (key any, err er
 	}()
 	names, args, err := d.prepare("insert", t, plain, nil)
 	if err != nil {
+		return nil, err
+	}
+	if err := d.checkLinks(ctx, tx, t, row); err != nil {
 		return nil, err
 	}
 	res, err := t.insertRow(ctx, tx, names, args)

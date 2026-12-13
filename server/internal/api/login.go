@@ -80,7 +80,7 @@ func (s *server) loginWith(r *http.Request, rt *state.Runtime, req loginRequest)
 	case req.Passphrase != "" && req.ID != "":
 		return "", nil, errBadRequest
 	case req.Passphrase != "":
-		if !s.opts.LoginPlaintext {
+		if !s.loginPlaintext(rt) {
 			return "", nil, errPlaintextOff
 		}
 		pass := []byte(req.Passphrase)
@@ -180,7 +180,7 @@ func databasesOf(rt *state.Runtime, sess *auth.Session) []map[string]any {
 				tables[t.Name] = role
 			}
 		}
-		if len(tables) > 0 || sess.Grants.QueryAdmin || hasQueryIn(d, sess.Grants.Queries) {
+		if len(tables) > 0 || sess.Grants.QueryAdmin || sess.Grants.Admin || sess.Grants.CreateTables || hasQueryIn(d, sess.Grants.Queries) {
 			out = append(out, map[string]any{"name": name, "default": d.Default, "tables": tables})
 		}
 	}

@@ -38,11 +38,12 @@ func (s *Service) Strike(user, remote, detail string) bool {
 	s.strikes.mu.Lock()
 	w := get(s.strikes.users, user)
 	n := w.count(now, s.cfg.StrikeWindow) + 1
+	limit := s.cfg.StrikeLimit
 	w.events = append(w.events, now)
 	s.strikes.mu.Unlock()
 	s.write(audit.Record{Event: "access.strike", Severity: "security", User: user, Remote: remote, Detail: detail,
-		Error: fmt.Sprintf("strike %d of %d", n, s.cfg.StrikeLimit)})
-	if s.cfg.StrikeLimit <= 0 || n < s.cfg.StrikeLimit {
+		Error: fmt.Sprintf("strike %d of %d", n, limit)})
+	if limit <= 0 || n < limit {
 		return false
 	}
 	err := s.block(user, remote, detail, now)
@@ -129,3 +130,18 @@ func (s *Service) EndSessions(user, reason string) int {
 
 // Blocked reports whether user is blocked by strikes (D24).
 func (s *Service) Blocked(user string) bool { return s.isBlocked(user) }
+
+// SetLimits changes, while running, the idle lifetime of sessions (live
+// ones get it at their next request) and the strikes that block a user
+// (ARCHITECTURE D42). A window of 0 keeps 15 minutes.
+func (s *Service) SetLimits(ttl time.Duration, strikeLimit int, strikeWindow time.Duration) {
+	if strikeWindow <= 0 {
+		strikeWindow = 15 * time.Minute
+	}
+	s.sessions.mu.Lock()
+	s.sessions.ttl = ttl
+	s.sessions.mu.Unlock()
+	s.strikes.mu.Lock()
+	s.cfg.StrikeLimit, s.cfg.StrikeWindow = strikeLimit, strikeWindow
+	s.strikes.mu.Unlock()
+}

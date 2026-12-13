@@ -10,6 +10,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/codec"
 	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
+	"github.com/ncruces/go-sqlite3"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
@@ -137,6 +138,8 @@ var dataErrors = []struct {
 	{policy.ErrUnknownColumn, http.StatusBadRequest, "unknown_column"},
 	{policy.ErrNoRowKey, http.StatusBadRequest, "no_row_key"},
 	{policy.ErrRowKeyChange, http.StatusBadRequest, "row_key_change"},
+	{policy.ErrLinkTarget, http.StatusConflict, "link_target"},
+	{sqlite3.CONSTRAINT_FOREIGNKEY, http.StatusConflict, "linked"}, // deleting a row others point to (D44)
 	{policy.ErrNotSearchable, http.StatusBadRequest, "not_searchable"},
 	{policy.ErrValueType, http.StatusBadRequest, "bad_value"},
 	{errValue, http.StatusBadRequest, "bad_value"},

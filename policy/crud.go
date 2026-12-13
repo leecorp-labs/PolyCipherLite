@@ -96,7 +96,12 @@ func (d *DB) Update(ctx context.Context, tableName string, key any, row Row) err
 	if err != nil || len(names) == 0 {
 		return err
 	}
-	return d.write(func() error { return affected(t.updateRow(ctx, d.sql, names, args, key)) })
+	return d.write(func() error {
+		if err := d.checkLinks(ctx, d.sql, t, row); err != nil {
+			return err
+		}
+		return affected(t.updateRow(ctx, d.sql, names, args, key))
+	})
 }
 
 // Delete removes the row with key. It returns sql.ErrNoRows when no row has

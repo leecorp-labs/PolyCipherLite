@@ -22,8 +22,10 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/api"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/settings"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/locales"
 )
@@ -66,7 +68,9 @@ func newSite(t *testing.T) *site {
 	write(t, s.keyring, sealed)
 	write(t, s.passFile, []byte(serverPass+"\n"))
 	write(t, s.policy, []byte(policyJSON))
-	s.cfg = instance.Config{KeyringFile: s.keyring, PassphraseFile: s.passFile, DBPath: s.db, DBPurpose: "file:app", PolicyFile: s.policy}
+	s.cfg = instance.Config{KeyringFile: s.keyring, PassphraseFile: s.passFile, DBPath: s.db, DBPurpose: "file:app", PolicyFile: s.policy,
+		Settings: state.Settings{Access: state.AccessSettings{SessionTTLSeconds: 3600, StrikeLimit: 5, StrikeWindowSeconds: 900, LoginPlaintext: true},
+			Rotation: state.RotationSettings{IntervalSeconds: 3600, BudgetSeconds: 20, Batch: 100}}}
 	return s
 }
 
@@ -91,21 +95,27 @@ func (s *site) start(t *testing.T) error {
 		return err
 	}
 	users := &admin.Users{Dir: s.users, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
-	settings := s.rotation
-	if settings.Batch == 0 {
-		settings = rotation.Settings{Batch: 100, Budget: 20 * time.Second}
+	rs := s.rotation
+	if rs.Batch == 0 {
+		rs = rotation.Settings{Batch: 100, Budget: 20 * time.Second}
 	}
-	rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: settings}
+	rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: rs}
 	if err := rot.Deliver(inst.StoredPurposes()); err != nil {
 		return err
 	}
 	run, stop := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); rot.Run(run) }()
-	rt := &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst,
+	plaintext := settings.Follow(inst, logins, rot)
+	rt := &state.Runtime{LoginPlaintext: plaintext, Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst, CreateDatabase: inst.AddDatabase, DefaultName: inst.MainName(), More: inst.Databases(),
 		AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending}
 	texts, _ := locales.Load()
-	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: func() *state.Runtime { return rt }})
+	g := gate.New(func(context.Context, []byte) (*state.Runtime, error) { return rt, nil }, log, nil)
+	if err := g.Unseal(context.Background(), []byte("test"), "test", ""); err != nil {
+		stop()
+		return err
+	}
+	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: g.Current, Gate: g})
 	s.close = func() { stop(); <-stopped; logins.Close(); _ = inst.Close() }
 	t.Cleanup(s.close)
 	return nil

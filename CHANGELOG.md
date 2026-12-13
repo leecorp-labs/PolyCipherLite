@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-First version, not released yet. Stages 0 to 27 of the
+First version, not released yet. Stages 0 to 28 of the
 [ROADMAP](ROADMAP.md); each links to its decision in
 [docs/decisions/](docs/decisions/).
 
@@ -41,7 +41,9 @@ First version, not released yet. Stages 0 to 27 of the
   tables under one key, blind indexes for equality search.
 - `policy`: `database/sql` wrapper with declared tables, access by keyring,
   auto-increment keys, namespaces per database, key usage, re-encryption,
-  blind indexes for hand-written queries; a queue that serves the writes
+  blind indexes for hand-written queries, links between tables
+  (`References`: a SQL foreign key, or a blind link sealed with its
+  value); a queue that serves the writes
   of a database in turn (`WriteQueue`).
 - `aeadvfs.StartCheckpointer`: WAL checkpoints in the background with a
   soft and a hard size limit, changed while running.
@@ -83,6 +85,15 @@ First version, not released yet. Stages 0 to 27 of the
   or `/v1/settings` and kept in the main database; WAL statistics per
   database. The longest write wait through the API fell from 1.3 s to
   about 50 ms.
+- Settings at run time in the console's Settings tab or `/v1/settings`:
+  key rotation and re-encryption, session lifetime, strikes, plain login;
+  an emergency seal button (`POST /v1/seal`).
+- Databases created from the console or `POST /v1/databases`, with no
+  passphrase: the file key is made by the server and kept in the main
+  database.
+- Tables pane redesigned: the tables of the database as cards with their
+  columns and links; new tables with text, encrypted, link-by-id and
+  blind-link columns; a database bar shared by the SQL and Tables tabs.
 - Table keys in the console (administrators): count the values under old
   keys, rotate, re-encrypt to the end, with the cost explained.
 - Every path of pclited has a default under `/data` (keyring, database,

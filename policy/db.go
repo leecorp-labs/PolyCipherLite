@@ -157,6 +157,21 @@ func (d *DB) column(op string, t *table, name string) (*column, error) {
 	return c, nil
 }
 
+// foreignKey is the SQL clause of a plaintext References column: the type
+// of the referenced row key (INTEGER for an auto-increment one, so values
+// compare equal) and REFERENCES.
+func foreignKey(c Column, all map[string]*table) string {
+	target, ok := all[c.References]
+	if c.References == "" || !ok {
+		return ""
+	}
+	typ := ""
+	if target.def.AutoIncrement {
+		typ = " INTEGER"
+	}
+	return fmt.Sprintf("%s REFERENCES %s (%s)", typ, quote(target.def.Name), quote(target.def.RowKey))
+}
+
 // CreateTables creates the tables and blind-index indexes of the policy if
 // they do not exist. Encrypted and index columns are BLOBs.
 func (d *DB) CreateTables(ctx context.Context) error {
@@ -166,7 +181,7 @@ func (d *DB) CreateTables(ctx context.Context) error {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		for _, stmt := range d.tables[n].ddl() {
+		for _, stmt := range d.tables[n].ddl(d.tables) {
 			if _, err := d.sql.ExecContext(ctx, stmt); err != nil {
 				return err
 			}
@@ -175,7 +190,7 @@ func (d *DB) CreateTables(ctx context.Context) error {
 	return nil
 }
 
-func (t *table) ddl() []string {
+func (t *table) ddl(all map[string]*table) []string {
 	cols := []string{quote(t.def.RowKey) + " PRIMARY KEY NOT NULL"}
 	if t.def.AutoIncrement {
 		cols[0] = quote(t.def.RowKey) + " INTEGER PRIMARY KEY AUTOINCREMENT"
@@ -183,7 +198,7 @@ func (t *table) ddl() []string {
 	var indexes []string
 	for _, c := range t.def.Columns {
 		if !c.Encrypted {
-			cols = append(cols, quote(c.Name))
+			cols = append(cols, quote(c.Name)+foreignKey(c, all))
 			continue
 		}
 		cols = append(cols, quote(c.Name)+" BLOB")

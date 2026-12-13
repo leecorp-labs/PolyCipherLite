@@ -67,7 +67,7 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, rt *state.Ru
 	err := errNotSupported
 	if rt.Users != nil {
 		var pass []byte
-		if pass, err = s.openSecret(req.Passphrase, "user:"+req.Name); err == nil {
+		if pass, err = s.openSecret(rt, req.Passphrase, "user:"+req.Name); err == nil {
 			err = rt.Users.Create(req.grants(req.Name), pass)
 			clear(pass)
 		}

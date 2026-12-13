@@ -111,3 +111,26 @@ func TestStrikeWindow(t *testing.T) {
 		}
 	}
 }
+
+// TestSetLimits (ARCHITECTURE D42): new limits apply at once, to live
+// sessions too: a shorter lifetime ends an idle session sooner, and a lower
+// strike limit blocks sooner.
+func TestSetLimits(t *testing.T) {
+	f := newFixture(t)
+	svc := f.striking(t)
+	token, _, err := svc.Login("alice", []byte("alice pass"), "10.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetLimits(time.Minute, 1, time.Hour)
+	if _, ok := svc.Session(token); !ok { // the request gets the new lifetime
+		t.Fatal("session lost")
+	}
+	f.clock.add(2 * time.Minute)
+	if _, ok := svc.Session(token); ok {
+		t.Fatal("the session outlived the new lifetime")
+	}
+	if !svc.Strike("bob", "10.0.0.2", "salaries") {
+		t.Fatal("a limit of 1 did not block at the first strike")
+	}
+}

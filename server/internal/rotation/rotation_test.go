@@ -95,6 +95,15 @@ func expectPending(t *testing.T, s *rotation.Service, want int) {
 	}
 }
 
+func pendingOf(t *testing.T, s *rotation.Service) int {
+	t.Helper()
+	n, err := s.Pending(ctx, "main", "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 // TestManualMode: a cycle rotates what is due but re-encrypts nothing;
 // asked by hand, it does.
 func TestManualMode(t *testing.T) {
@@ -176,12 +185,26 @@ func TestNothingReencryptedBeforeDelivery(t *testing.T) {
 	expectPending(t, s, 0)
 }
 
-// TestRunStops: with nothing to do Run returns; otherwise it ends with ctx.
+// TestRunStops: with nothing to do Run waits for new settings (D42), which
+// start a cycle at once; it ends with ctx.
 func TestRunStops(t *testing.T) {
-	s, _, _ := newService(t, 1, rotation.Settings{})
-	s.Run(ctx)
-	s.Settings = rotation.Settings{Auto: true, Interval: time.Hour, Budget: time.Minute}
-	c, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
-	defer cancel()
-	s.Run(c)
+	s, f, _ := newService(t, 5, rotation.Settings{})
+	_, _ = f.ring.Rotate(purpose) // the 5 values are now under the older key
+	c, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(c) }()
+	time.Sleep(50 * time.Millisecond)
+	expectPending(t, s, 5) // off: nothing re-encrypted
+	s.SetSettings(rotation.Settings{Auto: true, Interval: time.Hour, Budget: time.Minute, Batch: 100})
+	deadline := time.Now().Add(5 * time.Second)
+	for pendingOf(t, s) > 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	expectPending(t, s, 0)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not end with its context")
+	}
 }

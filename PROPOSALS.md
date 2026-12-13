@@ -110,7 +110,7 @@ the largest cost. Next, each measured against the same baseline:
   with no forced truncate on the server (`forced` 0): not explained yet;
   the TCP retransmissions of the test host's network are the first
   suspect (hypothesis, not measured).
-- Monitoring: no metrics endpoint yet; planned as stage 29 of the
+- Monitoring: no metrics endpoint yet; planned as stage 30 of the
   [ROADMAP](ROADMAP.md) (Prometheus metrics and pprof profiles).
 
 ## P15. Cipher profiles per database

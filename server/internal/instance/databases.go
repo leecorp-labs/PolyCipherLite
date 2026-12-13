@@ -124,7 +124,7 @@ func (i *Instance) openDatabase(ctx context.Context, c DatabaseConfig, namespace
 			d = nil
 		}
 	}()
-	if err = d.open(ring, c, namespaced, i.tuning); err != nil {
+	if err = d.open(ring, c, namespaced, i.settings.Writes); err != nil {
 		return d, err
 	}
 	if err = d.addStoredTables(ctx); err != nil {

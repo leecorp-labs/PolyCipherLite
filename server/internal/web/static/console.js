@@ -14,6 +14,8 @@ let databases = []; // [{name, default, tables: {table: role}}] from /v1/session
 let named = []; // named queries of the selected database
 let current = null; // the named query shown
 let queryAdmin = false;
+let admin = false; // the session has the grant admin
+let currentTab = "sql";
 
 const t = (key) => texts[key] || key;
 
@@ -86,14 +88,8 @@ async function showSession() {
   $("login").hidden = true;
   $("logout").hidden = false;
   $("console").hidden = false;
-  databases = s.databases || [];
-  const select = $("database");
-  select.replaceChildren(...databases.map((d) => {
-    const o = document.createElement("option");
-    o.value = d.name;
-    o.textContent = d.name;
-    return o;
-  }));
+  fillDatabases(s.databases);
+  admin = !!s.admin;
   for (const b of document.querySelectorAll(".admin-only")) b.hidden = !s.admin;
   for (const b of document.querySelectorAll(".tables-only")) b.hidden = !s.create_tables;
   selectTab("sql");
@@ -101,6 +97,38 @@ async function showSession() {
   await loadQueries();
   $("run").disabled = !s.sql || databases.length === 0;
   say(s.sql ? "" : t("web.no_sql"));
+}
+
+// fillDatabases puts the databases in the selector, keeping the selected one.
+function fillDatabases(list, select = $("database").value) {
+  databases = list || [];
+  $("database").replaceChildren(...databases.map((d) => {
+    const o = document.createElement("option");
+    o.value = d.name;
+    o.textContent = d.name;
+    return o;
+  }));
+  if (databases.some((d) => d.name === select)) $("database").value = select;
+}
+
+// createDatabase creates a database at run time (administrators, D43) and
+// selects it.
+async function createDatabase() {
+  const name = $("db-name").value.trim();
+  await api("POST", "/v1/databases", { name });
+  $("db-name").value = "";
+  fillDatabases((await api("GET", "/v1/session")).databases, name);
+  say(t("web.db_created") + " " + name);
+  await databaseChanged();
+}
+
+// databaseChanged reloads what depends on the selected database.
+async function databaseChanged() {
+  $("result").replaceChildren();
+  $("status").textContent = "";
+  await showTables();
+  await loadQueries();
+  if (currentTab === "tables") await show("tables");
 }
 
 // showTables lists the tables of the selected database with what the
@@ -111,6 +139,7 @@ async function showTables() {
   $("schema").hidden = true;
   if (!$("database").value) return;
   const res = await api("GET", dbPath() + "/tables");
+  $("tables-none").hidden = (res.tables || []).length > 0;
   for (const table of res.tables || []) {
     const b = document.createElement("button");
     b.type = "button";
@@ -133,7 +162,7 @@ function showSchema(table) {
   $("schema").hidden = false;
   $("schema-title").textContent = table.name + " — " + t("web.role." + table.role);
   const head = document.createElement("tr");
-  for (const key of ["web.col_name", "web.col_kind", "web.col_index", "web.col_key"]) {
+  for (const key of ["web.col_name", "web.col_kind", "web.col_index", "web.col_key", "web.col_link"]) {
     const th = document.createElement("th");
     th.textContent = t(key);
     head.append(th);
@@ -142,7 +171,8 @@ function showSchema(table) {
     const tr = document.createElement("tr");
     const cells = [c.name, t("web.kind_" + c.kind) + (c.auto_increment ? " (" + t("web.auto_increment") + ")" : ""),
       c.index ? t("web.yes") + " (" + c.index + ")" : (c.kind === "encrypted" ? t("web.no") : "—"),
-      c.kind === "encrypted" ? (c.readable ? t("web.yes") : t("web.no")) : "—"];
+      c.kind === "encrypted" ? (c.readable ? t("web.yes") : t("web.no")) : "—",
+      c.references ? "→ " + c.references + " (" + t(c.kind === "encrypted" ? "web.type_blind_link" : "web.type_link") + ")" : "—"];
     for (const v of cells) {
       const td = document.createElement("td");
       td.textContent = v;
@@ -332,21 +362,19 @@ $("logout").addEventListener("click", async () => {
 
 // selectTab shows one pane of the console.
 function selectTab(tab) {
+  currentTab = tab;
+  $("dbbar").hidden = tab !== "sql" && tab !== "tables";
   for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   for (const p of document.querySelectorAll(".pane")) p.hidden = p.id !== "pane-" + tab;
   show(tab).catch(handle);
 }
 
 for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => selectTab(b.dataset.tab));
-initAdmin({ api, t, say, handle, dbPath, refresh: () => showTables() });
+initAdmin({ api, t, say, handle, dbPath, refresh: () => showTables(), isAdmin: () => admin });
 
 $("run").addEventListener("click", run);
-$("database").addEventListener("change", () => {
-  showTables().catch(handle);
-  $("result").replaceChildren();
-  $("status").textContent = "";
-  loadQueries().catch(handle);
-});
+$("database").addEventListener("change", () => databaseChanged().catch(handle));
+$("db-create").addEventListener("click", () => createDatabase().catch(handle));
 $("named-run").addEventListener("click", runNamed);
 $("named-delete").addEventListener("click", deleteNamed);
 $("save-query").addEventListener("click", saveNamed);

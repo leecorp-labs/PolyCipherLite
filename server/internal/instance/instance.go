@@ -58,24 +58,27 @@ type Config struct {
 	// "main"); Databases are the other databases (ARCHITECTURE D30).
 	MainName  string
 	Databases []DatabaseConfig
-	// Tuning is the default tuning of the writes (D41); a tuning saved by
-	// an administrator replaces it.
-	Tuning state.Tuning
+	// Settings are the defaults of the settings changed at run time (D41,
+	// D42); each group saved by an administrator replaces its defaults.
+	Settings state.Settings
 }
 
 // Instance is the open state of the server.
 type Instance struct {
-	ring        *keyring.Keyring
-	store       keyring.Wrapper      // seals the keys of tables created at run time (D37)
-	mu          sync.Mutex           // serializes changes of the policies and keys
-	rotated     map[string]time.Time // newest stored key per purpose (pcl_keys)
-	tuning      state.Tuning         // checkpoints and queue in force (D41)
-	tuningSaved bool
-	main        *database
-	more        map[string]*database
-	pepper      []byte
-	grantsKey   []byte
-	ready       atomic.Bool
+	ring      *keyring.Keyring
+	store     keyring.Wrapper      // seals the keys of tables created at run time (D37)
+	mu        sync.Mutex           // serializes changes of the policies and keys
+	rotated   map[string]time.Time // newest stored key per purpose (pcl_keys)
+	settings  state.Settings       // settings in force (D41, D42)
+	saved     []string             // groups saved by an administrator
+	onChange  []func(state.Settings)
+	dir       string // folder of the main database: databases created at run time go there (D43)
+	log       *audit.Log
+	main      *database
+	more      map[string]*database
+	pepper    []byte
+	grantsKey []byte
+	ready     atomic.Bool
 }
 
 var vfsSeq atomic.Int64
@@ -88,7 +91,7 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	if err != nil {
 		return nil, err
 	}
-	inst = &Instance{ring: ring, rotated: map[string]time.Time{}, tuning: defaultTuning(c.Tuning)}
+	inst = &Instance{ring: ring, rotated: map[string]time.Time{}, settings: defaultSettings(c.Settings), dir: filepath.Dir(c.DBPath), log: log}
 	defer func() {
 		if err != nil {
 			_ = inst.Close()
@@ -110,7 +113,7 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	if inst.main, err = inst.openDatabase(ctx, c.mainDatabase(), false, log); err != nil {
 		return inst, err
 	}
-	if err = inst.loadSavedTuning(ctx); err != nil {
+	if err = inst.loadSavedSettings(ctx); err != nil {
 		return inst, err
 	}
 	if err = inst.openMore(ctx, c.Databases, log); err != nil {
@@ -120,7 +123,8 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	return inst, nil
 }
 
-// openMore opens the other databases of the instance (ARCHITECTURE D30).
+// openMore opens the other databases of the instance: those of the
+// databases file (ARCHITECTURE D30), then those created at run time (D43).
 func (i *Instance) openMore(ctx context.Context, dbs []DatabaseConfig, log *audit.Log) error {
 	i.more = map[string]*database{}
 	for _, dc := range dbs {
@@ -130,7 +134,7 @@ func (i *Instance) openMore(ctx context.Context, dbs []DatabaseConfig, log *audi
 		}
 		i.more[dc.Name] = d
 	}
-	return nil
+	return i.openStored(ctx)
 }
 
 func keyStore(ring *keyring.Keyring) (keyring.Wrapper, error) {
@@ -190,7 +194,7 @@ func openDB(ring *keyring.Keyring, c DatabaseConfig) (rw, ro *sql.DB, err error)
 	if err := aeadvfs.Register(name, ring, c.Purpose); err != nil {
 		return nil, nil, err
 	}
-	pragmas := `PRAGMA journal_mode=WAL; PRAGMA temp_store=memory; PRAGMA busy_timeout=5000; ` + aeadvfs.NoAutoCheckpoint // checkpoints in the background (D41)
+	pragmas := `PRAGMA journal_mode=WAL; PRAGMA temp_store=memory; PRAGMA busy_timeout=5000; ` + aeadvfs.NoAutoCheckpoint + `; PRAGMA foreign_keys=ON` // background checkpoints (D41), links enforced (D44)
 	if c.ContinuousAnchor != "" {
 		pragmas += `; PRAGMA synchronous=FULL` // each commit durable before it is anchored
 	}

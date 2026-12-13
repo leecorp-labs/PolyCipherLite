@@ -53,8 +53,8 @@ func (s *sessions) add(user string, r *keyring.Keyring, g serverkeys.Grants, now
 	if err != nil {
 		return "", nil, err
 	}
-	sess := &Session{User: user, Keyring: r, Grants: g, created: now, expires: now.Add(s.ttl)}
 	s.mu.Lock()
+	sess := &Session{User: user, Keyring: r, Grants: g, created: now, expires: now.Add(s.ttl)}
 	s.byID[id] = sess
 	s.mu.Unlock()
 	return token, sess, nil

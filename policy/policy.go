@@ -57,6 +57,15 @@ type Column struct {
 	// Index, for an encrypted column, names a plaintext column that stores
 	// its blind index, so FindBy can search by equality.
 	Index string
+	// References names a table of the same policy whose row key this column
+	// holds (ARCHITECTURE D44). Insert and Update refuse a value that is not
+	// a row key of that table (ErrLinkTarget). A plaintext column is also a
+	// SQL foreign key ("REFERENCES <table>(<row key>)"; SQLite enforces it,
+	// deletes included, on connections with PRAGMA foreign_keys=ON) and joins
+	// directly. An encrypted column is a blind link: nobody without its key
+	// sees which row it points to, and with an Index the rows that point to
+	// one are found with FindBy; deleting the target is not checked.
+	References string `json:",omitempty"`
 }
 
 // Errors returned by the package. They are part of the API.
@@ -70,6 +79,9 @@ var (
 	ErrNotSearchable = errors.New("policy: column has no blind index")
 	// ErrValueType means a value or row key of an unsupported Go type.
 	ErrValueType = errors.New("policy: unsupported value type")
+	// ErrLinkTarget means a value of a References column that is not a row
+	// key of the referenced table.
+	ErrLinkTarget = errors.New("policy: no row with that key in the referenced table")
 )
 
 // identifier: lowercase SQL identifiers that are also valid keyring purpose
@@ -96,6 +108,18 @@ func (p Policy) Validate() error {
 		tables[t.Name] = true
 		if err := t.validate(); err != nil {
 			return err
+		}
+	}
+	return p.validateLinks(tables)
+}
+
+// validateLinks checks that every References names a table of the policy.
+func (p Policy) validateLinks(tables map[string]bool) error {
+	for _, t := range p.Tables {
+		for _, c := range t.Columns {
+			if c.References != "" && !tables[c.References] {
+				return invalid("%s.%s: references %q, not a table of this database", t.Name, c.Name, c.References)
+			}
 		}
 	}
 	return nil

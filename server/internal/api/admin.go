@@ -111,7 +111,7 @@ var errSecret = errors.New("api: passphrase missing, invalid or not allowed in p
 
 // open returns the passphrase, bound to op (the sealed form opens only for
 // the operation it was sealed for).
-func (s *server) openSecret(sec secret, op string) ([]byte, error) {
+func (s *server) openSecret(rt *state.Runtime, sec secret, op string) ([]byte, error) {
 	switch {
 	case sec.Sealed != nil && sec.Passphrase == "":
 		m, err := sec.Sealed.message()
@@ -127,7 +127,7 @@ func (s *server) openSecret(sec secret, op string) ([]byte, error) {
 			return nil, errSecret
 		}
 		return p, nil
-	case sec.Passphrase != "" && sec.Sealed == nil && s.opts.LoginPlaintext:
+	case sec.Passphrase != "" && sec.Sealed == nil && s.loginPlaintext(rt):
 		return []byte(sec.Passphrase), nil
 	}
 	return nil, errSecret
@@ -140,16 +140,17 @@ type tableRequest struct {
 	AutoIncrement bool   `json:"auto_increment"`
 	TableKey      bool   `json:"table_key"`
 	Columns       []struct {
-		Name      string `json:"name"`
-		Encrypted bool   `json:"encrypted"`
-		Index     string `json:"index"`
+		Name       string `json:"name"`
+		Encrypted  bool   `json:"encrypted"`
+		Index      string `json:"index"`
+		References string `json:"references"` // a table of the same database (D44)
 	} `json:"columns"`
 }
 
 func (r tableRequest) table() policy.Table {
 	t := policy.Table{Name: r.Name, RowKey: r.RowKey, AutoIncrement: r.AutoIncrement, TableKey: r.TableKey}
 	for _, c := range r.Columns {
-		t.Columns = append(t.Columns, policy.Column{Name: c.Name, Encrypted: c.Encrypted, Index: c.Index})
+		t.Columns = append(t.Columns, policy.Column{Name: c.Name, Encrypted: c.Encrypted, Index: c.Index, References: c.References})
 	}
 	return t
 }
@@ -196,6 +197,8 @@ var adminErrors = []struct {
 	{errSecret, http.StatusBadRequest, "bad_secret"},
 	{errNotSupported, http.StatusNotImplemented, "not_supported"},
 	{instance.ErrTuning, http.StatusBadRequest, "bad_settings"},
+	{instance.ErrDatabaseExists, http.StatusConflict, "database_exists"},
+	{instance.ErrDatabaseName, http.StatusBadRequest, "bad_database_name"},
 	{instance.ErrTableExists, http.StatusConflict, "table_exists"},
 	{rotation.ErrBusy, http.StatusConflict, "reencrypt_busy"},
 	{instance.ErrUnknownTable, http.StatusNotFound, "unknown_table"},

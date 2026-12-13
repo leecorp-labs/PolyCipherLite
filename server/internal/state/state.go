@@ -38,9 +38,15 @@ type Runtime struct {
 	RotateTable   func(ctx context.Context, db, table, by string) error
 	Reencrypt     func(ctx context.Context, db, table, by string) (Reencrypted, error)
 	PendingValues func(ctx context.Context, db, table string) (int, error)
-	// Tuning reads and changes checkpoints and the queue (D41); nil when not
+	// CreateDatabase creates and opens a database at run time (D43); nil
+	// when not supported.
+	CreateDatabase func(ctx context.Context, name, by string) (*Database, error)
+	// Tuning reads and changes the settings (D41, D42); nil when not
 	// supported.
 	Tuning Tuner
+	// LoginPlaintext tells whether the passphrase itself is accepted at
+	// login now (D42); nil = the server's setting.
+	LoginPlaintext func() bool
 	// Users administers users through the API (ARCHITECTURE D36); nil when
 	// not supported.
 	Users *admin.Users
@@ -69,6 +75,41 @@ type Tuning struct {
 	WriteQueue   bool  `json:"write_queue"`
 }
 
+// RotationSettings are the key rotation and re-encryption settings
+// (ARCHITECTURE D38), changeable at run time (D42).
+type RotationSettings struct {
+	KeyRotationHours int64  `json:"key_rotation_hours"`   // rotate keys older than this; 0 = never
+	ReencryptAuto    bool   `json:"reencrypt_auto"`       // re-encrypt on schedule; false = only by hand
+	IntervalSeconds  int64  `json:"reencrypt_interval_s"` // between cycles
+	BudgetSeconds    int64  `json:"reencrypt_budget_s"`   // longest run per cycle
+	Batch            int    `json:"reencrypt_batch"`      // rows per transaction
+	Window           string `json:"reencrypt_window"`     // "HH:MM-HH:MM"; empty = any time
+}
+
+// AccessSettings are the session, strike and login settings (D24),
+// changeable at run time (D42).
+type AccessSettings struct {
+	SessionTTLSeconds   int64 `json:"session_ttl_s"` // idle session lifetime
+	StrikeLimit         int   `json:"strike_limit"`  // strikes that block a user; 0 = audit only
+	StrikeWindowSeconds int64 `json:"strike_window_s"`
+	LoginPlaintext      bool  `json:"login_plaintext"` // also accept the passphrase itself at login
+}
+
+// Settings are the settings an administrator changes at run time; each
+// group saved replaces the environment (D41, D42).
+type Settings struct {
+	Writes   Tuning           `json:"writes"`
+	Rotation RotationSettings `json:"rotation"`
+	Access   AccessSettings   `json:"access"`
+}
+
+// SettingsChange carries the groups to replace; nil keeps a group.
+type SettingsChange struct {
+	Writes   *Tuning           `json:"writes"`
+	Rotation *RotationSettings `json:"rotation"`
+	Access   *AccessSettings   `json:"access"`
+}
+
 // WALStat tells how the WAL of one database keeps up.
 type WALStat struct {
 	Database    string `json:"database"`
@@ -79,10 +120,12 @@ type WALStat struct {
 	Forced      int64  `json:"forced"`
 }
 
-// Tuner reads and changes the tuning of the open instance.
+// Tuner reads and changes the settings of the open instance.
 type Tuner interface {
-	Tuning() (current Tuning, saved bool)
-	SetTuning(ctx context.Context, t Tuning, by string) error
+	// Settings returns the settings in force and the groups an
+	// administrator saved (the others come from the environment).
+	Settings() (current Settings, saved []string)
+	SetSettings(ctx context.Context, ch SettingsChange, by string) error
 	WALStats() []WALStat
 }
 
@@ -132,6 +175,16 @@ func (rt *Runtime) SetPolicy(name string, p policy.Policy) {
 	if d, ok := rt.More[name]; ok {
 		d.Policy = p
 	}
+}
+
+// AddDatabase adds a database created at run time (ARCHITECTURE D43).
+func (rt *Runtime) AddDatabase(d *Database) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.More == nil {
+		rt.More = map[string]*Database{}
+	}
+	rt.More[d.Name] = d
 }
 
 // Names lists the databases, the default one first.

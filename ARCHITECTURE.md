@@ -106,7 +106,7 @@ All in the `/data` volume of `pclited`:
 | File | What it is |
 |---|---|
 | `server.keyring`, `server.pass` | Server keyring and its passphrase (no passphrase file once the seal is enabled; then `server.keyring.sealed` marks it) |
-| `app.db` (and others) | Databases, sealed by `aeadvfs`; named queries in `pcl_queries`, tables created at run time in `pcl_tables`; the main database also keeps administrator settings in `pcl_settings` |
+| `app.db` (and others) | Databases, sealed by `aeadvfs`; named queries in `pcl_queries`, tables created at run time in `pcl_tables`; the main database also keeps administrator settings in `pcl_settings` and the databases created at run time in `pcl_databases` (their file keys in its `pcl_keys`) |
 | `users/<name>.keyring`, `users/<name>.grants` | User keyrings (need the instance pepper) and authenticated grants |
 | `users/<name>.blocked`, `users/revoked.list` | Blocks after strikes, revoked access ids |
 | `*.anchor`, `*.canchor` | Anchors and continuous anchors |
@@ -175,6 +175,9 @@ stable and are cited in code comments as `ARCHITECTURE Dnn`.
 | [D39](docs/decisions/D39-key-dates-and-the-file-key.md) | Key dates and the file key | 25 |
 | [D40](docs/decisions/D40-web-setup-of-a-new-instance.md) | Web setup of a new instance | 26 |
 | [D41](docs/decisions/D41-background-checkpoints-and-write-queue.md) | Background checkpoints and a queue of writers | 27 |
+| [D42](docs/decisions/D42-settings-at-run-time-and-emergency-seal.md) | Settings at run time and the emergency seal | 28 |
+| [D43](docs/decisions/D43-databases-created-at-run-time.md) | Databases created at run time | 28 |
+| [D44](docs/decisions/D44-links-between-tables.md) | Links between tables | 28 |
 
 ## Threat model
 

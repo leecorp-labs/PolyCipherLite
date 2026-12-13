@@ -58,7 +58,10 @@ type Service struct {
 	Tables   Tables
 	Users    Deliverer
 	Audit    *audit.Log
-	Settings Settings
+	Settings Settings // initial settings; SetSettings changes them while running (D42)
+
+	setMu sync.Mutex    // guards Settings once running
+	wake  chan struct{} // Run wakes up when the settings change
 
 	mu          sync.Mutex          // guards the fields below
 	undelivered []string            // purposes whose new keys did not reach every user
@@ -116,7 +119,7 @@ func (s *Service) Reencrypt(ctx context.Context, db, table, by string) (state.Re
 	if s.position(db + "." + table).done {
 		s.restart(db + "." + table) // asked again: cover it all again
 	}
-	return s.reencrypt(ctx, db, table, by, time.Now().Add(min(manualBudget, s.Settings.Budget)))
+	return s.reencrypt(ctx, db, table, by, time.Now().Add(min(manualBudget, s.current().Budget)))
 }
 
 // Pending counts the values of a table under older keys.
@@ -159,7 +162,7 @@ func (s *Service) run(ctx context.Context, db, table string, deadline time.Time)
 	key := db + "." + table
 	pos := s.position(key)
 	for {
-		b, err := d.ReencryptBatch(ctx, table, pos.next, max(s.Settings.Batch, 1))
+		b, err := d.ReencryptBatch(ctx, table, pos.next, max(s.current().Batch, 1))
 		out.Values += b.Values
 		if err != nil {
 			return out, err
@@ -172,7 +175,7 @@ func (s *Service) run(ctx context.Context, db, table string, deadline time.Time)
 		if out.Done = pos.done; out.Done {
 			return out, nil
 		}
-		if err := sleep(ctx, pause); err != nil || !time.Now().Before(deadline) {
+		if err := sleep(ctx, pause, nil); err != nil || !time.Now().Before(deadline) {
 			return out, err
 		}
 	}
@@ -214,16 +217,17 @@ func (s *Service) save(key string, pos position) bool {
 // Cycle rotates what is due and, in automatic mode inside the window,
 // re-encrypts for up to the budget.
 func (s *Service) Cycle(ctx context.Context, now time.Time) {
-	if s.Settings.MaxAge > 0 {
-		for _, r := range s.Tables.DueRotations(s.Settings.MaxAge, now) {
+	cur := s.current()
+	if cur.MaxAge > 0 {
+		for _, r := range s.Tables.DueRotations(cur.MaxAge, now) {
 			_ = s.Table(ctx, r.Database, r.Table, "schedule") // audited; tried again next cycle
 		}
 	}
-	end, open := s.Settings.Window.Until(now)
-	if !s.Settings.Auto || !open {
+	end, open := cur.Window.Until(now)
+	if !cur.Auto || !open {
 		return
 	}
-	left := s.Settings.Budget
+	left := cur.Budget
 	if !end.IsZero() {
 		left = min(left, end.Sub(now))
 	}
@@ -246,15 +250,47 @@ func (s *Service) reencryptAll(ctx context.Context, deadline time.Time) {
 	}
 }
 
-// Run does a cycle at start and then every Interval, until ctx ends.
+// Run does a cycle at start and then every Interval, until ctx ends; with
+// rotation by age and the automatic mode both off it only waits for new
+// settings, and new settings start a cycle at once.
 func (s *Service) Run(ctx context.Context) {
-	if s.Settings.MaxAge <= 0 && !s.Settings.Auto {
-		return
-	}
 	for ctx.Err() == nil {
-		s.Cycle(ctx, time.Now())
-		_ = sleep(ctx, s.Settings.Interval)
+		cur := s.current()
+		if cur.MaxAge > 0 || cur.Auto {
+			s.Cycle(ctx, time.Now())
+		}
+		interval := cur.Interval
+		if interval <= 0 {
+			interval = time.Hour
+		}
+		_ = sleep(ctx, interval, s.wakeUp())
 	}
+}
+
+// SetSettings changes the settings while running (ARCHITECTURE D42).
+func (s *Service) SetSettings(v Settings) {
+	s.setMu.Lock()
+	s.Settings = v
+	s.setMu.Unlock()
+	select {
+	case s.wakeUp() <- struct{}{}:
+	default: // a wake-up is already pending
+	}
+}
+
+func (s *Service) current() Settings {
+	s.setMu.Lock()
+	defer s.setMu.Unlock()
+	return s.Settings
+}
+
+func (s *Service) wakeUp() chan struct{} {
+	s.setMu.Lock()
+	defer s.setMu.Unlock()
+	if s.wake == nil {
+		s.wake = make(chan struct{}, 1)
+	}
+	return s.wake
 }
 
 func (s *Service) log(r audit.Record, err error) {
@@ -266,13 +302,14 @@ func (s *Service) log(r audit.Record, err error) {
 	}
 }
 
-func sleep(ctx context.Context, d time.Duration) error {
+func sleep(ctx context.Context, d time.Duration, wake <-chan struct{}) error {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-t.C:
-		return nil
+	case <-wake:
 	}
+	return nil
 }

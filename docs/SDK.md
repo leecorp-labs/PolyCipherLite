@@ -183,3 +183,28 @@ for b := (policy.Batch{}); !b.Done; {
 left, _ := d.PendingValues(ctx, "users") // values still under older keys
 check, _ := d.CheckTable(ctx, "users")   // opens every value and checks its blind index
 ```
+
+## Links between tables
+
+A column with `References` holds the row key of another table of the same
+policy ([D44](decisions/D44-links-between-tables.md)). `Insert` and
+`Update` refuse a value that is not a row key of that table
+(`policy.ErrLinkTarget`).
+
+```go
+p := policy.Policy{Tables: []policy.Table{
+	{Name: "patients", RowKey: "id", AutoIncrement: true, Columns: []policy.Column{{Name: "name", Encrypted: true}}},
+	{Name: "visits", RowKey: "id", Columns: []policy.Column{
+		{Name: "patient_id", References: "patients"},                                   // link by id
+		{Name: "patient", Encrypted: true, Index: "patient_idx", References: "patients"}, // blind link
+	}},
+}}
+rows, _ := d.FindBy(ctx, "visits", "patient", int64(1)) // the visits of patient 1, through the blind index
+```
+
+A plaintext link is also a SQL foreign key, so joins are direct; SQLite
+enforces it, refusing to delete a row others point to, only on connections
+with `PRAGMA foreign_keys=ON` (`aeadvfs.Open(path, vfs, func(c *sqlite3.Conn)
+error { return c.Exec("PRAGMA foreign_keys=ON") })`). A blind link keeps
+the target sealed: without the column key nobody sees which row it points
+to; deleting the target is not checked.

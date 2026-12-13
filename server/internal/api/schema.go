@@ -21,6 +21,7 @@ type columnInfo struct {
 	TableKey   bool   `json:"table_key,omitempty"`
 	AutoIncr   bool   `json:"auto_increment,omitempty"`
 	Searchable bool   `json:"searchable"`
+	References string `json:"references,omitempty"` // linked table (D44)
 }
 
 type tableInfo struct {
@@ -55,10 +56,10 @@ func (s *server) listTables(w http.ResponseWriter, r *http.Request, rt *state.Ru
 			{Name: t.RowKey, Kind: "row_key", Readable: true, AutoIncr: t.AutoIncrement, Searchable: true},
 		}}
 		for _, c := range t.Columns {
-			col := columnInfo{Name: c.Name, Kind: "plain", Readable: true, Searchable: true}
+			col := columnInfo{Name: c.Name, Kind: "plain", Readable: true, Searchable: true, References: c.References}
 			if c.Encrypted {
 				col = columnInfo{Name: c.Name, Kind: "encrypted", Index: c.Index, TableKey: t.TableKey,
-					Readable: d.Readable(t.Name, c.Name), Searchable: c.Index != ""}
+					Readable: d.Readable(t.Name, c.Name), Searchable: c.Index != "", References: c.References}
 			}
 			info.Columns = append(info.Columns, col)
 		}
