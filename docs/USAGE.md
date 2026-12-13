@@ -269,6 +269,30 @@ otherwise send `{"sealed": {...}}` for a key from `POST /v1/admin/start`
 `GET /v1/users`, `POST /v1/users/{name}/unblock` and `/revoke` complete the
 set; `GET /v1/routes` lists every route.
 
+### Writes and the WAL
+
+How pclited keeps up with writes
+([D41](decisions/D41-background-checkpoints-and-write-queue.md)): WAL
+checkpoints run in the background instead of inside a write, and the
+writes of each database wait their turn. An administrator changes the
+values in the console's Settings tab, which also shows each database's
+WAL, or through the API; they apply at once and are kept in the main
+database, over the environment:
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" https://localhost:8443/v1/settings
+curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X PUT https://localhost:8443/v1/settings -d '{
+  "writes": {"checkpoint_ms": 1000, "wal_soft_limit_mb": 64, "wal_hard_limit_mb": 1024, "write_queue": true}
+}'
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `PCLITE_WAL_CHECKPOINT` | `1s` | time between background checkpoints (10ms to 1m) |
+| `PCLITE_WAL_SOFT_LIMIT` | `64MB` | above it, the WAL is truncated when no reader holds it; `0` = off |
+| `PCLITE_WAL_HARD_LIMIT` | `1GB` | above it, writes pause (up to 5 s) until the WAL is truncated; `0` = off |
+| `PCLITE_WRITE_QUEUE` | `on` | writes of each database wait their turn instead of competing |
+
 ### Named queries
 
 An administrator writes the SQL once; clients run it by name and send only

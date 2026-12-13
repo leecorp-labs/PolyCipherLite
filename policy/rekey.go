@@ -108,7 +108,8 @@ func (d *DB) Reencrypt(ctx context.Context) (int, error) {
 		if len(cols) == 0 {
 			continue
 		}
-		n, err := d.reencryptTable(ctx, t, cols)
+		var n int
+		err := d.write(func() (err error) { n, err = d.reencryptTable(ctx, t, cols); return err })
 		if err != nil {
 			return total, err
 		}

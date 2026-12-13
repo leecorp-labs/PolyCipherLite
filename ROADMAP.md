@@ -46,8 +46,9 @@ current stages are validated in use; until then the API may change.
 | 24 | Key rotation of run-time tables (by an administrator, on revocation, by age) and re-encryption in verified batches, manual or on schedule inside pclited; large test (`rekeytest`) | done ([D38](docs/decisions/D38-key-rotation-of-run-time-tables.md)) |
 | 25 | Key dates in the keyring (`Key.Created`, `OlderThan`) and the file key in use (`aeadvfs.RekeyPages`, temporary copy on disk); file key study | done ([D39](docs/decisions/D39-key-dates-and-the-file-key.md)) |
 | 26 | Unseal page in the web console; web setup of a new instance (`PCLITE_WEB_SETUP`): unseal passphrase and first administrator, once | done ([D40](docs/decisions/D40-web-setup-of-a-new-instance.md)) |
-| 27 | Web console templates: tables and queries to start from | planned |
-| 28 | Monitoring, near the end: Prometheus metrics (requests and latency per route, re-encryption progress, refused logins, Go runtime) and Go profiles (pprof), both off by default, on an internal port apart from the API; counts and times only, never data, keys or user names | planned |
+| 27 | Writes: background WAL checkpoints with soft and hard limits, a queue of writers per database, set at run time from the web console (`/v1/settings`) | done ([D41](docs/decisions/D41-background-checkpoints-and-write-queue.md)) |
+| 28 | Web console templates: tables and queries to start from | planned |
+| 29 | Monitoring, near the end: Prometheus metrics (requests and latency per route, re-encryption progress, refused logins, Go runtime) and Go profiles (pprof), both off by default, on an internal port apart from the API; counts and times only, never data, keys or user names | planned |
 
 ## Next
 

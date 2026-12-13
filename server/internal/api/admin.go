@@ -195,6 +195,7 @@ var adminErrors = []struct {
 }{
 	{errSecret, http.StatusBadRequest, "bad_secret"},
 	{errNotSupported, http.StatusNotImplemented, "not_supported"},
+	{instance.ErrTuning, http.StatusBadRequest, "bad_settings"},
 	{instance.ErrTableExists, http.StatusConflict, "table_exists"},
 	{rotation.ErrBusy, http.StatusConflict, "reencrypt_busy"},
 	{instance.ErrUnknownTable, http.StatusNotFound, "unknown_table"},

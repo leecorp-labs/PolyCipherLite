@@ -34,6 +34,7 @@ type DB struct {
 	sql    *sql.DB
 	tables map[string]*table
 	audit  func(Event)
+	queue  *WriteQueue // nil: writes do not wait their turn
 }
 
 type table struct {

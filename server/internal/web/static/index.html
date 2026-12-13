@@ -31,6 +31,7 @@
       <button type="button" role="tab" data-tab="sql" aria-selected="true" data-t="web.tab_sql"></button>
       <button type="button" role="tab" data-tab="tables" class="tables-only" hidden data-t="web.tab_tables"></button>
       <button type="button" role="tab" data-tab="users" class="admin-only" hidden data-t="web.tab_users"></button>
+      <button type="button" role="tab" data-tab="settings" class="admin-only" hidden data-t="web.tab_settings"></button>
       <button type="button" role="tab" data-tab="api" data-t="web.tab_api"></button>
     </nav>
     <div id="pane-sql" class="pane split">
@@ -121,6 +122,29 @@
         <button id="nu-save" type="button" data-t="web.create_user"></button>
         <button id="nu-cancel" type="button" class="secondary" hidden data-t="web.cancel"></button>
       </div>
+    </div>
+
+    <div id="pane-settings" class="pane" hidden>
+      <h2 data-t="web.settings_writes"></h2>
+      <p class="hint" data-t="web.settings_hint"></p>
+      <p class="hint" id="st-source"></p>
+      <div class="settings">
+        <label><span data-t="web.st_checkpoint"></span> <input id="st-checkpoint" type="number" min="10" max="60000" step="10"></label>
+        <p class="hint" data-t="web.st_checkpoint_hint"></p>
+        <label><span data-t="web.st_soft"></span> <input id="st-soft" type="number" min="0" max="1048576"></label>
+        <p class="hint" data-t="web.st_soft_hint"></p>
+        <label><span data-t="web.st_hard"></span> <input id="st-hard" type="number" min="0" max="1048576"></label>
+        <p class="hint" data-t="web.st_hard_hint"></p>
+        <label><input id="st-queue" type="checkbox"> <span data-t="web.st_queue"></span></label>
+        <p class="hint" data-t="web.st_queue_hint"></p>
+      </div>
+      <div class="bar">
+        <button id="st-save" type="button" data-t="web.settings_save"></button>
+        <button id="st-reload" type="button" class="secondary" data-t="web.settings_reload"></button>
+      </div>
+      <h2 data-t="web.wal_title"></h2>
+      <p class="hint" data-t="web.wal_hint"></p>
+      <div class="grid"><table id="st-wal"></table></div>
     </div>
 
     <div id="pane-api" class="pane" hidden>

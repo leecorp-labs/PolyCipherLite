@@ -71,7 +71,7 @@ func (i *Instance) TableDB(dbName, table string) (*policy.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	return policy.New(d.db, policy.Policy{Namespace: d.policy.Namespace, Tables: []policy.Table{t}}, i.ring)
+	return policy.New(d.db, policy.Policy{Namespace: d.policy.Namespace, Tables: []policy.Table{t}}, i.ring, policy.WithWriteQueue(d.writes))
 }
 
 // EncryptedTables lists every table with encrypted columns and its purposes.

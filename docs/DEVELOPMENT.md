@@ -22,6 +22,7 @@ are in the `tools` profile.
 | `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build tidy` | Runs `go mod tidy` and writes `go.mod`/`go.sum` back |
 | `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build fmt` | Formats the Go sources in place (`gofmt -w`) |
 | `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build dist` | Writes `pclite` and `pclited` for Linux amd64 and arm64, with `SHA256SUMS`, to `./dist` |
+| `docker compose run --rm --build rekeytest pcl-rekey writers` | Writers study: why some writes wait long (queue, background checkpoints) |
 | `docker compose run --rm rekeytest pcl-rekey filekey` | File key study: rekey time by size, traffic meanwhile, a kill half way (`REKEY_FILE_ROWS`) |
 | `docker compose build pclite` | Builds the final image (command-line tool) |
 | `docker compose build pclited` | Builds the API server image |

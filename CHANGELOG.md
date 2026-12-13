@@ -6,7 +6,7 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-First version, not released yet. Stages 0 to 26 of the
+First version, not released yet. Stages 0 to 27 of the
 [ROADMAP](ROADMAP.md); each links to its decision in
 [docs/decisions/](docs/decisions/).
 
@@ -41,7 +41,10 @@ First version, not released yet. Stages 0 to 26 of the
   tables under one key, blind indexes for equality search.
 - `policy`: `database/sql` wrapper with declared tables, access by keyring,
   auto-increment keys, namespaces per database, key usage, re-encryption,
-  blind indexes for hand-written queries.
+  blind indexes for hand-written queries; a queue that serves the writes
+  of a database in turn (`WriteQueue`).
+- `aeadvfs.StartCheckpointer`: WAL checkpoints in the background with a
+  soft and a hard size limit, changed while running.
 
 **Command-line tool `pclite`**
 - Keyrings, users and grants, anchors, backup and restore (also over a
@@ -74,6 +77,12 @@ First version, not released yet. Stages 0 to 26 of the
   pclited refuses to start on a new instance and says how to create it.
 - Unseal page in the web console (`/console/unseal.html`). The address
   alone opens the console, which goes to the setup of a new instance.
+- Writes: background WAL checkpoints (every 1 s, soft limit 64 MB, hard
+  limit 1 GB) and a queue of writers per database (`PCLITE_WAL_*`,
+  `PCLITE_WRITE_QUEUE`), changed at run time in the console's Settings tab
+  or `/v1/settings` and kept in the main database; WAL statistics per
+  database. The longest write wait through the API fell from 1.3 s to
+  about 50 ms.
 - Table keys in the console (administrators): count the values under old
   keys, rotate, re-encrypt to the end, with the cost explained.
 - Every path of pclited has a default under `/data` (keyring, database,
@@ -82,7 +91,7 @@ First version, not released yet. Stages 0 to 26 of the
   users, at most 512.
 - Administration through the API and the web console (grant `admin`):
   create tables, create users, change their grants, unblock and revoke; the
-  list of API routes; console tabs SQL, Tables, Users and API.
+  list of API routes; console tabs SQL, Tables, Users, Settings and API.
 - Keys the server manages: no key is ever shown or named; creating a table
   (grant `tables`) needs no passphrase and keeps its keys in the database;
   each user gets the keys of the columns they may open (`decrypt`) in an

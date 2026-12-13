@@ -178,3 +178,26 @@ func TestTLSDefaults(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
+
+// TestWritesSettings: background checkpoints every 1s, soft 64MB, hard 1GB,
+// queue on; sizes take MB or GB and 0 turns a limit off.
+func TestWritesSettings(t *testing.T) {
+	m := required()
+	c, err := config.FromEnv(env(m))
+	if want := (config.Writes{Checkpoint: time.Second, SoftLimitMB: 64, HardLimitMB: 1024, Queue: true}); err != nil || c.Writes != want {
+		t.Fatalf("defaults: %+v %v", c.Writes, err)
+	}
+	m["PCLITE_WAL_CHECKPOINT"], m["PCLITE_WAL_SOFT_LIMIT"], m["PCLITE_WAL_HARD_LIMIT"], m["PCLITE_WRITE_QUEUE"] = "250ms", "0", "2gb", "off"
+	c, err = config.FromEnv(env(m))
+	if want := (config.Writes{Checkpoint: 250 * time.Millisecond, HardLimitMB: 2048}); err != nil || c.Writes != want {
+		t.Fatalf("custom: %+v %v", c.Writes, err)
+	}
+	for k, v := range map[string]string{"PCLITE_WAL_CHECKPOINT": "1ms", "PCLITE_WAL_SOFT_LIMIT": "-1MB",
+		"PCLITE_WAL_HARD_LIMIT": "10MB", "PCLITE_WRITE_QUEUE": "yes"} {
+		bad := required()
+		bad[k] = v
+		if _, err := config.FromEnv(env(bad)); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%s=%s accepted: %v", k, v, err)
+		}
+	}
+}

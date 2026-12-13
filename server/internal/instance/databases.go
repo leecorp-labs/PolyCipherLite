@@ -11,6 +11,7 @@ import (
 	"regexp"
 
 	"github.com/leecorp-labs/PolyCipherLite/aeadvfs"
+	"github.com/leecorp-labs/PolyCipherLite/keyring"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
@@ -93,6 +94,23 @@ type database struct {
 	readDB *sql.DB // query_only pool for the SQL console
 	policy policy.Policy
 	cont   *aeadvfs.Continuous
+	writes *policy.WriteQueue    // queue of writers (D41)
+	cp     *aeadvfs.Checkpointer // background checkpoints (D41)
+}
+
+// open reads the policy, opens the file and starts the queue and the
+// checkpointer (D41).
+func (d *database) open(ring *keyring.Keyring, c DatabaseConfig, namespaced bool, t state.Tuning) (err error) {
+	if d.policy, err = loadPolicy(c.Policy); err != nil {
+		return err
+	}
+	if err = d.namespace(namespaced); err != nil {
+		return err
+	}
+	if d.db, d.readDB, err = openDB(ring, c); err != nil {
+		return err
+	}
+	return d.startTuning(c.Path, t)
 }
 
 // openDatabase opens, checks and prepares one database; namespaced sets the
@@ -106,13 +124,7 @@ func (i *Instance) openDatabase(ctx context.Context, c DatabaseConfig, namespace
 			d = nil
 		}
 	}()
-	if d.policy, err = loadPolicy(c.Policy); err != nil {
-		return d, err
-	}
-	if err = d.namespace(namespaced); err != nil {
-		return d, err
-	}
-	if d.db, d.readDB, err = openDB(ring, c); err != nil {
+	if err = d.open(ring, c, namespaced, i.tuning); err != nil {
 		return d, err
 	}
 	if err = d.addStoredTables(ctx); err != nil {
@@ -160,6 +172,9 @@ func (d *database) addStoredTables(ctx context.Context) error {
 }
 
 func (d *database) close() error {
+	if d.cp != nil {
+		d.cp.Stop()
+	}
 	if d.cont != nil {
 		d.cont.Stop()
 	}
@@ -176,7 +191,7 @@ func (d *database) close() error {
 func (i *Instance) Databases() map[string]*state.Database {
 	out := map[string]*state.Database{}
 	for name, d := range i.more {
-		out[name] = &state.Database{Name: name, DB: d.db, ReadDB: d.readDB, Policy: d.policy}
+		out[name] = &state.Database{Name: name, DB: d.db, ReadDB: d.readDB, Policy: d.policy, Writes: d.writes}
 	}
 	return out
 }

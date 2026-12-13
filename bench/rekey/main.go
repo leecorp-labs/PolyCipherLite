@@ -24,6 +24,13 @@ type settings struct{ rows, batch, kills int }
 
 var ctx = context.Background()
 
+// studies are the cases run by name; with none, the rekey test runs.
+var studies = map[string]func(dir string, cfg settings) bool{
+	"resilience": resilience,
+	"filekey":    fileKey,
+	"writers":    writersStudy,
+}
+
 func main() {
 	cfg := settings{rows: env("REKEY_ROWS", 1000000), batch: env("REKEY_BATCH", 500), kills: env("REKEY_KILLS", 10)}
 	if len(os.Args) == 3 && os.Args[1] == "child" {
@@ -36,15 +43,13 @@ func main() {
 	}
 	dir, err := os.MkdirTemp(os.Getenv("REKEY_DIR"), "pcl-rekey-")
 	must(err)
-	var ok bool
-	switch {
-	case len(os.Args) == 2 && os.Args[1] == "resilience":
-		ok = resilience(dir, cfg)
-	case len(os.Args) == 2 && os.Args[1] == "filekey":
-		ok = fileKey(dir, cfg)
-	default:
-		ok = run(dir, cfg)
+	study := run
+	if len(os.Args) == 2 {
+		if s, found := studies[os.Args[1]]; found {
+			study = s
+		}
 	}
+	ok := study(dir, cfg)
 	_ = os.RemoveAll(dir) // #nosec G703 -- the directory MkdirTemp just created
 	if !ok {
 		fmt.Println("rekey test: FAILED")

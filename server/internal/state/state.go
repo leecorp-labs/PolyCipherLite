@@ -24,6 +24,7 @@ type Runtime struct {
 	DB          *sql.DB
 	ReadDB      *sql.DB
 	Policy      policy.Policy
+	Writes      *policy.WriteQueue // queue of writers of the default database (D41)
 	DefaultName string
 	// More are the other databases of the instance, by name (ARCHITECTURE D30).
 	More  map[string]*Database
@@ -37,6 +38,9 @@ type Runtime struct {
 	RotateTable   func(ctx context.Context, db, table, by string) error
 	Reencrypt     func(ctx context.Context, db, table, by string) (Reencrypted, error)
 	PendingValues func(ctx context.Context, db, table string) (int, error)
+	// Tuning reads and changes checkpoints and the queue (D41); nil when not
+	// supported.
+	Tuning Tuner
 	// Users administers users through the API (ARCHITECTURE D36); nil when
 	// not supported.
 	Users *admin.Users
@@ -54,6 +58,34 @@ type Reencrypted struct {
 	Done       bool `json:"done"`       // the whole table was covered
 }
 
+// Tuning is how the instance keeps up with writes (ARCHITECTURE D41): the
+// background checkpoints of the WAL, its limits, and the queue of writers.
+// It is set by PCLITE_WAL_* and PCLITE_WRITE_QUEUE, and changed at run time
+// by an administrator (saved in the main database).
+type Tuning struct {
+	CheckpointMS int64 `json:"checkpoint_ms"` // between checkpoints
+	SoftLimitMB  int64 `json:"wal_soft_limit_mb"`
+	HardLimitMB  int64 `json:"wal_hard_limit_mb"`
+	WriteQueue   bool  `json:"write_queue"`
+}
+
+// WALStat tells how the WAL of one database keeps up.
+type WALStat struct {
+	Database    string `json:"database"`
+	WALBytes    int64  `json:"wal_bytes"`
+	LagFrames   int64  `json:"lag_frames"`
+	Checkpoints int64  `json:"checkpoints"`
+	Truncates   int64  `json:"truncates"`
+	Forced      int64  `json:"forced"`
+}
+
+// Tuner reads and changes the tuning of the open instance.
+type Tuner interface {
+	Tuning() (current Tuning, saved bool)
+	SetTuning(ctx context.Context, t Tuning, by string) error
+	WALStats() []WALStat
+}
+
 // Database is one database served by the instance.
 type Database struct {
 	Name    string
@@ -61,6 +93,7 @@ type Database struct {
 	DB      *sql.DB
 	ReadDB  *sql.DB
 	Policy  policy.Policy
+	Writes  *policy.WriteQueue // writes of this database wait their turn here (D41)
 }
 
 // Default returns the name of the default database.
@@ -77,7 +110,7 @@ func (rt *Runtime) Database(name string) (*Database, bool) {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
 	if name == "" || name == rt.Default() {
-		return &Database{Name: rt.Default(), Default: true, DB: rt.DB, ReadDB: rt.ReadDB, Policy: rt.Policy}, true
+		return &Database{Name: rt.Default(), Default: true, DB: rt.DB, ReadDB: rt.ReadDB, Policy: rt.Policy, Writes: rt.Writes}, true
 	}
 	d, ok := rt.More[name]
 	if !ok {

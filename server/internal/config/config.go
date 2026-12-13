@@ -67,6 +67,17 @@ type Config struct {
 	KeyRotation time.Duration
 	// Reencrypt is how values under older keys are sealed again (D38).
 	Reencrypt Reencrypt
+	// Writes is the default tuning of the writes (D41); an administrator
+	// can change it in the web console, and the saved value wins.
+	Writes Writes
+}
+
+// Writes configures checkpoints and the queue of writers (D41).
+type Writes struct {
+	Checkpoint  time.Duration // PCLITE_WAL_CHECKPOINT, default 1s: between background checkpoints
+	SoftLimitMB int64         // PCLITE_WAL_SOFT_LIMIT, default 64MB: above it, truncate the WAL when free (0 = off)
+	HardLimitMB int64         // PCLITE_WAL_HARD_LIMIT, default 1GB: above it, pause writers and truncate (0 = off)
+	Queue       bool          // PCLITE_WRITE_QUEUE, default on: writes of a database wait their turn
 }
 
 // Reencrypt configures re-encryption (PCLITE_REENCRYPT*).
@@ -134,6 +145,9 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if c.Reencrypt, err = parseReencrypt(getenv); err != nil {
+		return Config{}, err
+	}
+	if c.Writes, err = parseWrites(getenv); err != nil {
 		return Config{}, err
 	}
 	return c, nil
@@ -286,4 +300,42 @@ func splitList(v string) []string {
 		}
 	}
 	return out
+}
+
+func parseWrites(getenv func(string) string) (w Writes, err error) {
+	w = Writes{Checkpoint: time.Second, SoftLimitMB: 64, HardLimitMB: 1024}
+	if err := duration(getenv, "PCLITE_WAL_CHECKPOINT", &w.Checkpoint, 10*time.Millisecond, time.Minute); err != nil {
+		return w, err
+	}
+	if w.SoftLimitMB, err = sizeMB(getenv, "PCLITE_WAL_SOFT_LIMIT", w.SoftLimitMB); err != nil {
+		return w, err
+	}
+	if w.HardLimitMB, err = sizeMB(getenv, "PCLITE_WAL_HARD_LIMIT", w.HardLimitMB); err != nil {
+		return w, err
+	}
+	if w.SoftLimitMB > 0 && w.HardLimitMB > 0 && w.HardLimitMB < w.SoftLimitMB {
+		return w, fmt.Errorf("%w: PCLITE_WAL_HARD_LIMIT below PCLITE_WAL_SOFT_LIMIT", ErrInvalid)
+	}
+	w.Queue, err = onOff("PCLITE_WRITE_QUEUE", getenv("PCLITE_WRITE_QUEUE"), true)
+	return w, err
+}
+
+// sizeMB reads a size in megabytes: "0", "64MB" or "1GB"; empty keeps def.
+func sizeMB(getenv func(string) string, name string, def int64) (int64, error) {
+	v := strings.ToUpper(strings.TrimSpace(getenv(name)))
+	if v == "" {
+		return def, nil
+	}
+	mult := int64(1)
+	switch {
+	case strings.HasSuffix(v, "GB"):
+		mult, v = 1024, strings.TrimSuffix(v, "GB")
+	case strings.HasSuffix(v, "MB"):
+		v = strings.TrimSuffix(v, "MB")
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 || n*mult > 1<<20 {
+		return 0, fmt.Errorf("%w: %s=%q (0, or a size such as 64MB or 1GB, up to 1024GB)", ErrInvalid, name, getenv(name))
+	}
+	return n * mult, nil
 }

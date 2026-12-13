@@ -78,7 +78,7 @@ func (s *server) begin(w http.ResponseWriter, r *http.Request, rt *state.Runtime
 		s.fail(w, r, http.StatusForbidden, "forbidden")
 		return nil, false
 	}
-	d, err := policy.New(base.DB, base.Policy, sess.Keyring, policy.WithAudit(func(e policy.Event) {
+	d, err := policy.New(base.DB, base.Policy, sess.Keyring, policy.WithWriteQueue(base.Writes), policy.WithAudit(func(e policy.Event) {
 		s.record(r, sess, access{event: "data." + e.Op, table: key, detail: e.Column, err: e.Err})
 	}))
 	if err != nil {

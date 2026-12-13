@@ -96,7 +96,7 @@ func (d *DB) Update(ctx context.Context, tableName string, key any, row Row) err
 	if err != nil || len(names) == 0 {
 		return err
 	}
-	return affected(t.updateRow(ctx, d.sql, names, args, key))
+	return d.write(func() error { return affected(t.updateRow(ctx, d.sql, names, args, key)) })
 }
 
 // Delete removes the row with key. It returns sql.ErrNoRows when no row has
@@ -107,7 +107,7 @@ func (d *DB) Delete(ctx context.Context, tableName string, key any) error {
 		return err
 	}
 	q := fmt.Sprintf("DELETE FROM %s WHERE %s = ?", quote(t.def.Name), quote(t.def.RowKey)) // #nosec G201 -- identifiers come only from the validated policy (quote); values are bound parameters
-	return affected(d.sql.ExecContext(ctx, q, key))
+	return d.write(func() error { return affected(d.sql.ExecContext(ctx, q, key)) })
 }
 
 func affected(res sql.Result, err error) error {

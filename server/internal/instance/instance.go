@@ -25,6 +25,7 @@ import (
 	"github.com/ncruces/go-sqlite3"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 )
 
 // PepperPurpose is the server keyring purpose whose key derives the pepper.
@@ -57,19 +58,24 @@ type Config struct {
 	// "main"); Databases are the other databases (ARCHITECTURE D30).
 	MainName  string
 	Databases []DatabaseConfig
+	// Tuning is the default tuning of the writes (D41); a tuning saved by
+	// an administrator replaces it.
+	Tuning state.Tuning
 }
 
 // Instance is the open state of the server.
 type Instance struct {
-	ring      *keyring.Keyring
-	store     keyring.Wrapper      // seals the keys of tables created at run time (D37)
-	mu        sync.Mutex           // serializes changes of the policies and keys
-	rotated   map[string]time.Time // newest stored key per purpose (pcl_keys)
-	main      *database
-	more      map[string]*database
-	pepper    []byte
-	grantsKey []byte
-	ready     atomic.Bool
+	ring        *keyring.Keyring
+	store       keyring.Wrapper      // seals the keys of tables created at run time (D37)
+	mu          sync.Mutex           // serializes changes of the policies and keys
+	rotated     map[string]time.Time // newest stored key per purpose (pcl_keys)
+	tuning      state.Tuning         // checkpoints and queue in force (D41)
+	tuningSaved bool
+	main        *database
+	more        map[string]*database
+	pepper      []byte
+	grantsKey   []byte
+	ready       atomic.Bool
 }
 
 var vfsSeq atomic.Int64
@@ -82,7 +88,7 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	if err != nil {
 		return nil, err
 	}
-	inst = &Instance{ring: ring, rotated: map[string]time.Time{}}
+	inst = &Instance{ring: ring, rotated: map[string]time.Time{}, tuning: defaultTuning(c.Tuning)}
 	defer func() {
 		if err != nil {
 			_ = inst.Close()
@@ -104,16 +110,27 @@ func Open(ctx context.Context, c Config, log *audit.Log) (inst *Instance, err er
 	if inst.main, err = inst.openDatabase(ctx, c.mainDatabase(), false, log); err != nil {
 		return inst, err
 	}
-	inst.more = map[string]*database{}
-	for _, dc := range c.Databases {
-		d, err := inst.openDatabase(ctx, dc, true, log)
-		if err != nil {
-			return inst, fmt.Errorf("database %s: %w", dc.Name, err)
-		}
-		inst.more[dc.Name] = d
+	if err = inst.loadSavedTuning(ctx); err != nil {
+		return inst, err
+	}
+	if err = inst.openMore(ctx, c.Databases, log); err != nil {
+		return inst, err
 	}
 	inst.ready.Store(true)
 	return inst, nil
+}
+
+// openMore opens the other databases of the instance (ARCHITECTURE D30).
+func (i *Instance) openMore(ctx context.Context, dbs []DatabaseConfig, log *audit.Log) error {
+	i.more = map[string]*database{}
+	for _, dc := range dbs {
+		d, err := i.openDatabase(ctx, dc, true, log)
+		if err != nil {
+			return fmt.Errorf("database %s: %w", dc.Name, err)
+		}
+		i.more[dc.Name] = d
+	}
+	return nil
 }
 
 func keyStore(ring *keyring.Keyring) (keyring.Wrapper, error) {
@@ -173,7 +190,7 @@ func openDB(ring *keyring.Keyring, c DatabaseConfig) (rw, ro *sql.DB, err error)
 	if err := aeadvfs.Register(name, ring, c.Purpose); err != nil {
 		return nil, nil, err
 	}
-	pragmas := `PRAGMA journal_mode=WAL; PRAGMA temp_store=memory; PRAGMA busy_timeout=5000`
+	pragmas := `PRAGMA journal_mode=WAL; PRAGMA temp_store=memory; PRAGMA busy_timeout=5000; ` + aeadvfs.NoAutoCheckpoint // checkpoints in the background (D41)
 	if c.ContinuousAnchor != "" {
 		pragmas += `; PRAGMA synchronous=FULL` // each commit durable before it is anchored
 	}
@@ -314,6 +331,9 @@ func (i *Instance) Keyring() *keyring.Keyring { return i.ring }
 
 // Policy returns the policy of the tables served.
 func (i *Instance) Policy() policy.Policy { return i.main.policy }
+
+// Writes is the queue of writers of the main database (D41).
+func (i *Instance) Writes() *policy.WriteQueue { return i.main.writes }
 
 // GrantsKey returns a copy of the key that authenticates grants files.
 func (i *Instance) GrantsKey() []byte { return append([]byte(nil), i.grantsKey...) }

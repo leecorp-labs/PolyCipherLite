@@ -47,13 +47,18 @@ type store struct {
 var vfsSeq int
 
 func openStore(dir string, ring *keyring.Keyring, file string) (*store, error) {
+	return openStoreWith(dir, ring, file, "")
+}
+
+// openStoreWith opens the store with extra pragmas on every connection.
+func openStoreWith(dir string, ring *keyring.Keyring, file, extra string) (*store, error) {
 	vfsSeq++
 	vfs := fmt.Sprintf("rekey-%d", vfsSeq)
 	if err := aeadvfs.Register(vfs, ring, filePurpose); err != nil {
 		return nil, err
 	}
 	pool, err := aeadvfs.Open(filepath.Join(dir, file), vfs, func(c *sqlite3.Conn) error {
-		return c.Exec(`PRAGMA journal_mode=WAL; PRAGMA temp_store=memory; PRAGMA busy_timeout=5000`) // as pclited
+		return c.Exec(`PRAGMA journal_mode=WAL; PRAGMA temp_store=memory; PRAGMA busy_timeout=5000` + extra) // as pclited
 	})
 	if err != nil {
 		return nil, err

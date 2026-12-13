@@ -148,6 +148,8 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 			DBPath: cfg.DBPath, DBPurpose: cfg.DBPurpose, AnchorFile: cfg.AnchorFile,
 			ContinuousAnchorFile: cfg.ContinuousAnchorFile,
 			PolicyFile:           cfg.PolicyFile,
+			Tuning: state.Tuning{CheckpointMS: cfg.Writes.Checkpoint.Milliseconds(), SoftLimitMB: cfg.Writes.SoftLimitMB,
+				HardLimitMB: cfg.Writes.HardLimitMB, WriteQueue: cfg.Writes.Queue},
 		}
 		if passphrase == nil {
 			ic.PassphraseFile = cfg.PassphraseFile
@@ -176,7 +178,7 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 		users := &admin.Users{Dir: cfg.UsersDir, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
 		rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: rotationSettings(cfg)}
 		stop := startRotation(rot, inst.StoredPurposes(), log)
-		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(),
+		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst,
 			DefaultName: inst.MainName(), More: inst.Databases(),
 			AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending,
 			Close: func() { stop(); logins.Close(); clear(users.GrantsKey); _ = inst.Close() },

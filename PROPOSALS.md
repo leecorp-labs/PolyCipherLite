@@ -74,7 +74,43 @@ the largest cost. Next, each measured against the same baseline:
   a table always rotated), with p99 near 35 ms. Without it, a few writes
   wait 0.6 to 1.3 s while the others go on: writers take SQLite's single
   write lock in no order (the queue below would serve them in turn).
-- Monitoring: no metrics endpoint yet; planned as stage 28 of the
+- Why some writes wait long, measured 2026-12-12 (`docker compose run
+  --rm --build rekeytest pcl-rekey writers`: 8 writers and 4 readers, 100,000
+  rows, 20 s per case, library only):
+
+  | Case | writes/s | p99 | longest | read p99 |
+  |---|---|---|---|---|
+  | as pclited does it | 4,796 | 23 ms | 11.0 s | 1.0 ms |
+  | writers queued in the process | 1,915 | 88 ms | 0.5 s | 0.7 ms |
+  | checkpoints in the background | 5,043 | 24 ms | 77 ms | 0.9 ms |
+  | queued + background checkpoints | 4,378 | 4.2 ms | 12 ms | 0.9 ms |
+
+  The long waits come mostly from the WAL checkpoint, which SQLite runs
+  inside whichever write commits past 1,000 pages: that request pays for
+  copying (and sealing) the WAL into the file, while the others wait for
+  the lock. Moving checkpoints to a background task (`wal_autocheckpoint=0`
+  and a passive checkpoint every second) takes the longest wait from 11 s
+  to 77 ms at the same rate; adding a queue of writers serves them in turn
+  (p99 4.2 ms). Reads stay unaffected in every case. The WAL grows while
+  long readers keep a passive checkpoint from finishing, so it is bounded
+  too. Done as stage 27 ([D41](docs/decisions/D41-background-checkpoints-and-write-queue.md)):
+  checkpoint every 1 s, soft limit 64 MB, hard limit 1 GB, queue on, all
+  changed at run time from the web console. Through the API afterwards
+  (same profile, 10,000 rows, 8 clients, three runs):
+
+  | Operation | req/s | p99 | longest |
+  |---|---|---|---|
+  | read a row | 6,474 to 6,623 | 3.5 ms | 82 ms |
+  | find by sealed column | 5,868 to 6,020 | 3.6 ms | 7 ms |
+  | update a row | 6,900 to 7,191 (was 4,482) | 2.6 ms (was 10.4) | 50 ms (was 1.3 s) |
+  | insert a row | 3,840 to 3,924 (was 1,938) | 3.7 ms (was 18.2) | 7 ms (was 0.6 s) |
+  | SQL console | 5,893 to 7,158 | 6.5 to 9.8 ms | 17 ms |
+
+  In 2 of 12 runs one request waited 6 to 11 s and failed on the client,
+  with no forced truncate on the server (`forced` 0): not explained yet;
+  the TCP retransmissions of the test host's network are the first
+  suspect (hypothesis, not measured).
+- Monitoring: no metrics endpoint yet; planned as stage 29 of the
   [ROADMAP](ROADMAP.md) (Prometheus metrics and pprof profiles).
 
 ## P15. Cipher profiles per database

@@ -23,7 +23,8 @@ func (d *DB) Insert(ctx context.Context, tableName string, row Row) (any, error)
 	}
 	key := row[t.def.RowKey]
 	if key == nil && t.def.AutoIncrement {
-		return d.insertAuto(ctx, t, row)
+		err := d.write(func() (err error) { key, err = d.insertAuto(ctx, t, row); return err })
+		return key, err
 	}
 	rk, err := rowKey(key)
 	if err != nil {
@@ -33,7 +34,10 @@ func (d *DB) Insert(ctx context.Context, tableName string, row Row) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	_, err = t.insertRow(ctx, d.sql, append([]string{t.def.RowKey}, names...), append([]any{key}, args...))
+	err = d.write(func() error {
+		_, err := t.insertRow(ctx, d.sql, append([]string{t.def.RowKey}, names...), append([]any{key}, args...))
+		return err
+	})
 	return key, err
 }
 

@@ -3,7 +3,9 @@ package policy_test
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/leecorp-labs/PolyCipherLite/codec"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
@@ -111,4 +113,49 @@ func TestReencryptBatchReadBack(t *testing.T) {
 	}
 	expectPending(t, d, 10)
 	expectSalary(t, d, "2", 2)
+}
+
+// TestWriteQueue: queued writes run one at a time, all of them, also when
+// the queue is turned off and on meanwhile; Hold stops them.
+func TestWriteQueue(t *testing.T) {
+	var q policy.WriteQueue
+	db := sqlDB(t)
+	d := newDB(t, db, usersPolicy, adminKeyring(t), policy.WithWriteQueue(&q))
+	errs := make(chan error, 40)
+	for i := range 40 {
+		go func() {
+			if i == 20 {
+				q.SetOn(false)
+				q.SetOn(true)
+			}
+			_, err := d.Insert(ctx, "users", policy.Row{"id": fmt.Sprint(i), "salary": int64(i)})
+			errs <- err
+		}()
+	}
+	for range 40 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	expectSalary(t, d, "39", 39)
+	held := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_ = q.Hold(func() error {
+			close(held)
+			go func() { done <- d.Update(ctx, "users", "1", policy.Row{"salary": int64(100)}) }()
+			select {
+			case err := <-done:
+				t.Errorf("a write ran while the queue was held: %v", err)
+				done <- err // let the test go on
+			case <-time.After(50 * time.Millisecond):
+			}
+			return nil
+		})
+	}()
+	<-held
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	expectSalary(t, d, "1", 100)
 }

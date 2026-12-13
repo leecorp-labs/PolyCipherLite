@@ -6,6 +6,7 @@
 // may do. Every value is written as text.
 
 import { ADMIN_INFO, sealFor } from "./exchange.js";
+import { initSettings, loadSettings } from "./settings.js";
 
 let ctx; // { api, t, say, handle, dbPath, refresh }
 const $ = (id) => document.getElementById(id);
@@ -291,6 +292,7 @@ export function initAdmin(context) {
   $("nu-save").addEventListener("click", () => saveUser().catch(ctx.handle));
   $("nu-cancel").addEventListener("click", resetUserForm);
   resetTableForm();
+  initSettings(context);
 }
 
 export async function show(tab) {
@@ -299,5 +301,6 @@ export async function show(tab) {
     if (!$("keys-section").hidden) await loadKeys(); // administrators only
   }
   if (tab === "users") { resetUserForm(); await loadUsers(); }
+  if (tab === "settings") await loadSettings();
   if (tab === "api") await loadRoutes();
 }

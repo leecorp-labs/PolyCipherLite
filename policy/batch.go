@@ -60,7 +60,8 @@ func (d *DB) ReencryptBatch(ctx context.Context, tableName string, after int64, 
 	if err != nil || len(cells) == 0 {
 		return b, err
 	}
-	return d.replaceCells(ctx, t, cells, b)
+	err = d.write(func() error { b, err = d.replaceCells(ctx, t, cells, b); return err })
+	return b, err
 }
 
 // PendingValues counts the values of the table that are not under the
