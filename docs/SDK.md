@@ -5,11 +5,8 @@ the command-line tool instead, see [USAGE.md](USAGE.md). Design decisions
 and their reasons are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ```sh
-go get github.com/leecorp-labs/PolyCipherLite
+go get github.com/leecorp-labs/PolyCipherLite@v0.1.0
 ```
-
-While the repository is private, `go get` needs your GitHub access and
-`GOPRIVATE=github.com/leecorp-labs/*`.
 
 ## How it works
 
