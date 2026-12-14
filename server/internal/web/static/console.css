@@ -100,7 +100,13 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; white-space:
 .source { font-style: italic; }
 .danger-zone { border-color: var(--warn); }
 .danger-zone h2 { color: var(--warn); }
-#pane-settings, #pane-tables, #pane-keys { gap: 16px; }
+#pane-settings, #pane-tables, #pane-keys, #pane-users { gap: 16px; }
+.block h3 { font-size: 13px; margin: 6px 0 0; }
+.grants { display: grid; gap: 8px; }
+.db-grants { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.db-grants summary { cursor: pointer; padding: 8px 12px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.db-grants table { font-size: 12px; }
+.db-grants .hint { padding: 0 12px 10px; margin: 0; }
 input.token { width: min(640px, 100%); font-family: ui-monospace, monospace; }
 @media (max-width: 700px) {
   .types { grid-template-columns: 1fr; }

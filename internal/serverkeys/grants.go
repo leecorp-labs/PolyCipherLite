@@ -59,6 +59,10 @@ type Grants struct {
 	// all of a table's, "<table>:<column>" for one ("<db>.<table>" outside
 	// the main database). Their keys go in the user's envelope.
 	Decrypt []string `json:"decrypt,omitempty"`
+	// Roles are the groups the user belongs to (ARCHITECTURE D45): their
+	// tables, columns and queries add to the ones above. Only the server
+	// knows what each role gives; the grants file names them.
+	Roles []string `json:"roles,omitempty"`
 	// PublicKey is the X25519 public key of the user keyring, which the
 	// envelope is sealed to. Empty for users made before D37 until their
 	// next login.

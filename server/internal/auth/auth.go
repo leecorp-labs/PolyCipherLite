@@ -47,6 +47,9 @@ type Config struct {
 	// it must match the cost of real user keyrings (default: the keyring
 	// default, which pclite user add uses).
 	Cost *keyring.Argon2Params
+	// Roles returns the roles (groups) of the instance (ARCHITECTURE D45);
+	// a session gets its own grants plus those of its roles. Nil: no roles.
+	Roles func() map[string]serverkeys.Role
 	// Keys is the server keyring: a user made before D37 gets, at its first
 	// login, an envelope with the keys of the tables it may decrypt from
 	// here (nil: from the keys its old keyring held).
@@ -141,7 +144,15 @@ func (s *Service) Login(user string, passphrase []byte, remote string) (token st
 		s.audit("auth.envelope", user, remote, err) // altered envelope: a security event of its own
 		return "", nil, ErrBadLogin
 	}
-	return s.sessions.add(user, keys, grants, now)
+	return s.sessions.add(user, keys, s.Effective(grants), now)
+}
+
+// Effective returns g with the grants of its roles added (D45).
+func (s *Service) Effective(g serverkeys.Grants) serverkeys.Grants {
+	if s.cfg.Roles == nil {
+		return g
+	}
+	return g.WithRoles(s.cfg.Roles())
 }
 
 // grants reads the user's grants file; no file means no table role.
@@ -170,6 +181,13 @@ func (s *Service) open(user string, passphrase []byte) (*keyring.Keyring, error)
 		}
 	}
 	return keyring.OpenWithPassphrase(sealed, passphrase, keyring.WithPepper(s.cfg.Pepper))
+}
+
+// Sessions counts the live sessions, API keys included (metrics, D49).
+func (s *Service) Sessions() int {
+	s.sessions.mu.Lock()
+	defer s.sessions.mu.Unlock()
+	return len(s.sessions.byID)
 }
 
 // Session returns the live session of token.

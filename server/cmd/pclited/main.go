@@ -25,6 +25,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/config"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/metrics"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/settings"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/setup"
@@ -96,6 +97,11 @@ func serveInstance(cfg config.Config, texts locales.Set, msg translator, fail fu
 	}
 	go sweep(g)
 
+	if cfg.MetricsAddr != "" {
+		opts.Metrics = metrics.New()
+		log.Observe(opts.Metrics.Audit)
+		metricsServer{addr: cfg.MetricsAddr, pprof: cfg.Pprof, reg: opts.Metrics, gate: g, tls: tlsCfg, log: log}.start(ctx)
+	}
 	srv := httpServer(cfg.Addr, api.New(opts), tlsCfg)
 	_, _ = fmt.Fprintln(os.Stderr, listening(cfg, msg))
 	log.Write(audit.Record{Event: "server.start", Detail: cfg.Addr})
@@ -187,17 +193,17 @@ func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener 
 		}
 		cur, _ := inst.Settings()
 		ttl, strikes, window := settings.Access(cur.Access)
-		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: ttl, Audit: log, Keys: inst.Keyring(),
+		logins, err := auth.New(auth.Config{UsersDir: cfg.UsersDir, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: ttl, Audit: log, Keys: inst.Keyring(), Roles: inst.Roles,
 			StrikeLimit: strikes, StrikeWindow: window})
 		if err != nil {
 			_ = inst.Close()
 			return nil, err
 		}
-		users := &admin.Users{Dir: cfg.UsersDir, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
+		users := &admin.Users{Dir: cfg.UsersDir, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins, Roles: inst.Roles}
 		rot := &rotation.Service{Tables: inst, Users: users, Audit: log, Settings: settings.Rotation(cur.Rotation)}
 		plaintext := settings.Follow(inst, logins, rot)
 		stop := startRotation(rot, inst.StoredPurposes(), log)
-		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst, CreateDatabase: inst.AddDatabase, LoginPlaintext: plaintext,
+		return &state.Runtime{Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst, CreateDatabase: inst.AddDatabase, DropDatabase: inst.RemoveDatabase, Roles: inst, LoginPlaintext: plaintext,
 			DefaultName: inst.MainName(), More: inst.Databases(),
 			AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending,
 			Close: func() { stop(); logins.Close(); clear(users.GrantsKey); _ = inst.Close() },

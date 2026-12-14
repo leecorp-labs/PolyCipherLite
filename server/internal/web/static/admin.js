@@ -9,6 +9,8 @@ import { ADMIN_INFO, sealFor } from "./exchange.js";
 import { initSettings, loadSettings } from "./settings.js";
 import { initTables, showTablesPane } from "./tables.js";
 import { initKeys, loadKeys as loadAPIKeys } from "./keys.js";
+import { initGrants, loadDatabases, buildGrid, readGrid, fillGrid, clearGrid, summary } from "./grants.js";
+import { initGroups, showGroups } from "./groups.js";
 
 let ctx; // { api, t, say, handle, dbPath, refresh }
 const $ = (id) => document.getElementById(id);
@@ -44,49 +46,34 @@ async function secret(op, passphrase) {
 
 // ---- users ----------------------------------------------------------------
 
-let editing = null; // the user whose roles are being changed
+let editing = null; // the user whose grants are being changed
 
+// loadUsers lists the users and prepares the forms: the grants grid of every
+// database for users and groups, and the groups a user may join.
 async function loadUsers() {
-  const [users, tables] = await Promise.all([ctx.api("GET", "/v1/users"), ctx.api("GET", ctx.dbPath() + "/tables?all=1")]);
+  const [users, dbs, roles] = await Promise.all([ctx.api("GET", "/v1/users"), loadDatabases(), ctx.api("GET", "/v1/roles")]);
   const list = $("users-list");
-  list.replaceChildren(row([ctx.t("web.user"), ctx.t("web.roles"), ctx.t("web.extra"), ctx.t("web.state"), ""], true));
+  list.replaceChildren(row([ctx.t("web.user"), ctx.t("web.groups"), ctx.t("web.roles"), ctx.t("web.extra"), ctx.t("web.state"), ""], true));
   for (const u of users.users) list.append(userRow(u));
-  $("nu-roles").replaceChildren(row([ctx.t("web.table_name"), ctx.t("web.roles"), ctx.t("web.decrypt")], true), ...tables.tables.map((tb) => {
-    const sel = el("select"); sel.dataset.grant = tb.grant;
-    for (const r of ["", "read", "write", "delete"]) {
-      const o = el("option", r ? ctx.t("web.role." + r) : "—"); o.value = r; sel.append(o);
-    }
-    return row([tb.grant, sel, decryptBoxes(tb)]);
-  }));
+  buildGrid($("nu-grid"), dbs);
+  groupBoxes(roles.roles);
+  await showGroups(dbs, roles.roles);
 }
 
-// decryptBoxes offers the encrypted columns of a table: one box per column,
-// or one for the whole table when it is under a single table key.
-function decryptBoxes(tb) {
-  const span = el("span", undefined, "decrypt");
-  span.dataset.grant = tb.grant;
-  const enc = tb.columns.filter((c) => c.kind === "encrypted");
-  const items = enc.length && enc[0].table_key ? [[tb.grant, "*"]] : enc.map((c) => [tb.grant + ":" + c.name, c.name]);
-  for (const [value, label] of items) {
-    const l = el("label");
-    const box = el("input"); box.type = "checkbox"; box.value = value;
-    l.append(box, " " + label);
-    span.append(l);
+// groupBoxes offers every group in the user form.
+function groupBoxes(roles) {
+  const box = $("nu-groups");
+  box.replaceChildren();
+  $("nu-groups-none").hidden = roles.length > 0;
+  for (const r of roles) {
+    const l = el("label", undefined, "inline");
+    const c = el("input");
+    c.type = "checkbox";
+    c.value = r.name;
+    l.append(c, " " + r.name);
+    if (r.description) l.title = r.description;
+    box.append(l);
   }
-  if (!items.length) span.textContent = "—";
-  return span;
-}
-
-// decryptFromForm returns the checked columns, a whole table when all of
-// its columns are checked.
-function decryptFromForm() {
-  const out = [];
-  for (const span of $("nu-roles").querySelectorAll("span.decrypt")) {
-    const boxes = [...span.querySelectorAll("input")];
-    const on = boxes.filter((b) => b.checked).map((b) => b.value);
-    if (boxes.length > 1 && on.length === boxes.length) out.push(span.dataset.grant); else out.push(...on);
-  }
-  return out;
 }
 
 // userExtra lists the grants of a user beyond table roles.
@@ -102,11 +89,12 @@ function userState(u) {
   return ctx.t(u.broken ? "web.broken" : "web.active");
 }
 
-// userRow is one line of the users list, with the actions that apply.
+// userRow is one line of the users list: own table roles, and those the
+// groups add, with the actions that apply.
 function userRow(u) {
-  const roles = Object.entries(u.tables).map(([k, v]) => k + ": " + ctx.t("web.role." + v)).join("; ") || "—";
-  const extra = userExtra(u);
-  const state = userState(u);
+  const own = summary(u.tables);
+  const inForce = u.effective ? summary(u.effective.tables) : own;
+  const tables = inForce === own ? own : own + " | " + ctx.t("web.with_groups") + ": " + inForce;
   const ops = [["web.edit_roles", () => editUser(u)]];
   if (u.blocked) ops.push(["web.unblock", () => act(u.name, "unblock")]);
   if (!u.revoked) ops.push(["web.revoke", () => act(u.name, "revoke")]);
@@ -117,7 +105,7 @@ function userRow(u) {
     b.addEventListener("click", () => fn().catch(ctx.handle));
     actions.append(b);
   }
-  const tr = row([u.name, roles, extra, state, actions]);
+  const tr = row([u.name, u.roles.join(", ") || "—", tables, userExtra(u), userState(u), actions]);
   tr.lastChild.className = "actions";
   return tr;
 }
@@ -130,24 +118,24 @@ async function act(name, op) {
 }
 
 function grantsFromForm() {
-  const tables = {};
-  for (const sel of $("nu-roles").querySelectorAll("select")) if (sel.value) tables[sel.dataset.grant] = sel.value;
+  const { tables, decrypt } = readGrid($("nu-grid"));
   const queries = $("nu-queries").value.split(",").map((q) => q.trim()).filter(Boolean);
+  const roles = [...$("nu-groups").querySelectorAll("input:checked")].map((c) => c.value);
   return { tables, sql: $("nu-sql").checked, query_admin: $("nu-qadmin").checked, admin: $("nu-admin").checked,
-    create_tables: $("nu-tables").checked, queries, decrypt: decryptFromForm() };
+    create_tables: $("nu-tables").checked, queries, decrypt, roles };
 }
 
 function editUser(u) {
   editing = u.name;
-  $("nu-name").value = u.name; $("nu-name").disabled = true;
+  $("nu-name").value = u.name;
+  $("nu-name").disabled = true;
   for (const e of document.querySelectorAll("#pane-users .new-only")) e.hidden = true;
-  for (const sel of $("nu-roles").querySelectorAll("select")) sel.value = u.tables[sel.dataset.grant] || "";
-  $("nu-sql").checked = u.sql; $("nu-qadmin").checked = u.query_admin; $("nu-admin").checked = u.admin;
+  fillGrid($("nu-grid"), u.tables, u.decrypt);
+  for (const c of $("nu-groups").querySelectorAll("input")) c.checked = u.roles.includes(c.value);
+  $("nu-sql").checked = u.sql;
+  $("nu-qadmin").checked = u.query_admin;
+  $("nu-admin").checked = u.admin;
   $("nu-tables").checked = u.create_tables;
-  for (const span of $("nu-roles").querySelectorAll("span.decrypt")) {
-    const whole = u.decrypt.includes(span.dataset.grant);
-    for (const box of span.querySelectorAll("input")) box.checked = whole || u.decrypt.includes(box.value);
-  }
   $("nu-queries").value = u.queries.join(", ");
   $("nu-title").textContent = ctx.t("web.edit_roles") + ": " + u.name;
   $("nu-save").textContent = ctx.t("web.save_roles");
@@ -158,11 +146,13 @@ function editUser(u) {
 
 function resetUserForm() {
   editing = null;
-  $("nu-name").value = ""; $("nu-name").disabled = false;
-  $("nu-pass").value = ""; $("nu-pass2").value = "";
+  $("nu-name").value = "";
+  $("nu-name").disabled = false;
+  $("nu-pass").value = "";
+  $("nu-pass2").value = "";
   for (const e of document.querySelectorAll("#pane-users .new-only")) e.hidden = false;
-  for (const box of $("pane-users").querySelectorAll("input[type=checkbox]")) box.checked = false;
-  for (const sel of $("nu-roles").querySelectorAll("select")) sel.value = "";
+  for (const box of $("nu-form").querySelectorAll("input[type=checkbox]")) box.checked = false;
+  clearGrid($("nu-grid"));
   $("nu-queries").value = "";
   $("nu-title").textContent = ctx.t("web.new_user");
   $("nu-save").textContent = ctx.t("web.create_user");
@@ -170,18 +160,26 @@ function resetUserForm() {
 }
 
 async function saveUser() {
+  let res;
   if (editing) {
-    await ctx.api("PUT", "/v1/users/" + encodeURIComponent(editing), grantsFromForm());
+    res = await ctx.api("PUT", "/v1/users/" + encodeURIComponent(editing), grantsFromForm());
   } else {
     const name = $("nu-name").value.trim();
     if ($("nu-pass").value !== $("nu-pass2").value) throw new Error(ctx.t("web.mismatch"));
     const passphrase = await secret("user:" + name, $("nu-pass").value);
-    $("nu-pass").value = ""; $("nu-pass2").value = "";
+    $("nu-pass").value = "";
+    $("nu-pass2").value = "";
     await ctx.api("POST", "/v1/users", { name, ...grantsFromForm(), passphrase });
   }
-  ctx.say(ctx.t("web.done"));
+  ctx.say(rotatedText(res));
   resetUserForm();
   await loadUsers();
+}
+
+// rotatedText tells which tables got new keys because access was taken away.
+export function rotatedText(res) {
+  const rotated = (res && res.rotated) || [];
+  return rotated.length ? ctx.t("web.done") + " " + ctx.t("web.rotated_after") + " " + rotated.join(", ") : ctx.t("web.done");
 }
 
 // ---- API routes -----------------------------------------------------------
@@ -202,6 +200,8 @@ export function initAdmin(context) {
   initSettings(context);
   initTables(context);
   initKeys(context);
+  initGrants(context);
+  initGroups(context, () => loadUsers(), rotatedText);
 }
 
 export async function show(tab) {

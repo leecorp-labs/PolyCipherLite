@@ -42,6 +42,8 @@ func TestConsoleFiles(t *testing.T) {
 		"/console/settings.js": "text/javascript",
 		"/console/tables.js":   "text/javascript",
 		"/console/keys.js":     "text/javascript",
+		"/console/grants.js":   "text/javascript",
+		"/console/groups.js":   "text/javascript",
 		"/console/console.css": "text/css",
 		"/console/unseal.html": "text/html",
 		"/console/unseal.js":   "text/javascript",

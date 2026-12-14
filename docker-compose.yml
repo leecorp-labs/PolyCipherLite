@@ -12,6 +12,8 @@ services:
       target: pclited
     ports:
       - "${PCLITE_HOST_PORT:-8443}:8443"
+      # Metrics (off unless PCLITE_METRICS_ADDR=:9443), on the host loopback only.
+      - "127.0.0.1:${PCLITE_METRICS_HOST_PORT:-9443}:9443"
     environment:
       PCLITE_SERVER_ADDR: ${PCLITE_SERVER_ADDR:-:8443}
       PCLITE_TLS_CERT: ${PCLITE_TLS_CERT:-/data/tls/server.crt}
@@ -48,6 +50,8 @@ services:
       PCLITE_WAL_SOFT_LIMIT: ${PCLITE_WAL_SOFT_LIMIT:-64MB}
       PCLITE_WAL_HARD_LIMIT: ${PCLITE_WAL_HARD_LIMIT:-1GB}
       PCLITE_WRITE_QUEUE: ${PCLITE_WRITE_QUEUE:-on}
+      PCLITE_METRICS_ADDR: ${PCLITE_METRICS_ADDR:-}
+      PCLITE_PPROF: ${PCLITE_PPROF:-off}
       TZ: ${TZ:-UTC}
       SQLITE_TMPDIR: ${SQLITE_TMPDIR:-}
     volumes:

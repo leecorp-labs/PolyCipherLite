@@ -13,6 +13,7 @@ import (
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/audit"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/metrics"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
 	"github.com/leecorp-labs/PolyCipherLite/server/locales"
 )
@@ -39,6 +40,9 @@ type Options struct {
 	// Setup, set with PCLITE_WEB_SETUP on a new instance, serves the first
 	// setup from the web (ARCHITECTURE D40); nil = no setup routes.
 	Setup Setup
+	// Metrics counts and times every request by route pattern (D49); nil =
+	// no metrics.
+	Metrics *metrics.Registry
 }
 
 type server struct {
@@ -79,10 +83,14 @@ func New(o Options) http.Handler {
 	s.routeSettings(mux)
 	s.routeDatabases(mux)
 	s.routeKeys(mux)
+	s.routeRoles(mux)
 	if o.WebConsole {
 		s.routeConsole(mux)
 	}
 	mux.HandleFunc("/", s.notFound)
+	if o.Metrics != nil {
+		return o.Metrics.Middleware(func(r *http.Request) string { return routeOf(mux, r) }, s.protect(mux))
+	}
 	return s.protect(mux)
 }
 
@@ -185,4 +193,14 @@ func (s *server) ready(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) notFound(w http.ResponseWriter, r *http.Request) {
 	s.fail(w, r, http.StatusNotFound, "not_found")
+}
+
+// routeOf is the pattern that serves r, without its method: a metrics label
+// that never holds a table, key or user name.
+func routeOf(mux *http.ServeMux, r *http.Request) string {
+	_, pattern := mux.Handler(r)
+	if _, path, ok := strings.Cut(pattern, " "); ok {
+		return path
+	}
+	return pattern
 }

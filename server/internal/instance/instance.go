@@ -72,7 +72,8 @@ type Instance struct {
 	settings  state.Settings       // settings in force (D41, D42)
 	saved     []string             // groups saved by an administrator
 	onChange  []func(state.Settings)
-	dir       string // folder of the main database: databases created at run time go there (D43)
+	roles     map[string]serverkeys.Role // groups of grants (D45), from pcl_roles
+	dir       string                     // folder of the main database: databases created at run time go there (D43)
 	log       *audit.Log
 	main      *database
 	more      map[string]*database
@@ -134,7 +135,10 @@ func (i *Instance) openMore(ctx context.Context, dbs []DatabaseConfig, log *audi
 		}
 		i.more[dc.Name] = d
 	}
-	return i.openStored(ctx)
+	if err := i.openStored(ctx); err != nil {
+		return err
+	}
+	return i.loadRoles(ctx) // roles name tables of every database (D45)
 }
 
 func keyStore(ring *keyring.Keyring) (keyring.Wrapper, error) {

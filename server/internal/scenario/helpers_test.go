@@ -89,12 +89,12 @@ func (s *site) start(t *testing.T) error {
 	if err != nil {
 		return err
 	}
-	logins, err := auth.New(auth.Config{UsersDir: s.users, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: time.Hour, Audit: log, StrikeLimit: 5, Keys: inst.Keyring()})
+	logins, err := auth.New(auth.Config{UsersDir: s.users, Pepper: inst.Pepper(), GrantsKey: inst.GrantsKey(), TTL: time.Hour, Audit: log, StrikeLimit: 5, Keys: inst.Keyring(), Roles: inst.Roles})
 	if err != nil {
 		_ = inst.Close()
 		return err
 	}
-	users := &admin.Users{Dir: s.users, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins}
+	users := &admin.Users{Dir: s.users, Ring: inst.Keyring(), GrantsKey: inst.GrantsKey(), Auth: logins, Roles: inst.Roles}
 	rs := s.rotation
 	if rs.Batch == 0 {
 		rs = rotation.Settings{Batch: 100, Budget: 20 * time.Second}
@@ -107,7 +107,7 @@ func (s *site) start(t *testing.T) error {
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); rot.Run(run) }()
 	plaintext := settings.Follow(inst, logins, rot)
-	rt := &state.Runtime{LoginPlaintext: plaintext, Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst, CreateDatabase: inst.AddDatabase, DefaultName: inst.MainName(), More: inst.Databases(),
+	rt := &state.Runtime{LoginPlaintext: plaintext, Auth: logins, DB: inst.DB(), ReadDB: inst.ReadDB(), Policy: inst.Policy(), Writes: inst.Writes(), Tuning: inst, CreateDatabase: inst.AddDatabase, DropDatabase: inst.RemoveDatabase, Roles: inst, DefaultName: inst.MainName(), More: inst.Databases(),
 		AddTable: inst.AddTable, Users: users, RotateTable: rot.Table, Reencrypt: rot.Reencrypt, PendingValues: rot.Pending}
 	texts, _ := locales.Load()
 	g := gate.New(func(context.Context, []byte) (*state.Runtime, error) { return rt, nil }, log, nil)

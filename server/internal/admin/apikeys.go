@@ -41,7 +41,8 @@ func (u *Users) CreateKey(user, name string, now, expires time.Time) (k serverke
 		if len(active) >= MaxKeys {
 			return ErrTooManyKeys
 		}
-		k, token, err = serverkeys.NewAPIKey(u.Dir, u.Ring, u.GrantsKey, g, serverkeys.KeySpec{Name: name, Now: now, Expires: expires})
+		// The key's envelope holds the keys of the user's roles too (D45).
+		k, token, err = serverkeys.NewAPIKey(u.Dir, u.Ring, u.GrantsKey, u.Auth.Effective(g), serverkeys.KeySpec{Name: name, Now: now, Expires: expires})
 		return err
 	})
 	return k, token, err
@@ -80,7 +81,8 @@ func (u *Users) activeKeys(owner string, now time.Time) ([]serverkeys.APIKey, er
 	return out, nil
 }
 
-// writeKeyEnvelopes gives every live key of g.User the keys g allows.
+// writeKeyEnvelopes gives every live key of g.User the keys g allows (g
+// already holds the grants of the user's roles).
 func (u *Users) writeKeyEnvelopes(g serverkeys.Grants) error {
 	keys, err := u.activeKeys(g.User, time.Now())
 	if err != nil {

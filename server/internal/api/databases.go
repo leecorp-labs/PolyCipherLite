@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
@@ -17,6 +18,41 @@ import (
 
 func (s *server) routeDatabases(mux *http.ServeMux) {
 	s.routes(mux, "/v1/databases", []methodHandler{{"GET", s.open(s.listDatabases)}, {"POST", s.open(s.createDatabase)}})
+	s.route(mux, "DELETE", "/v1/databases/{name}", s.open(s.removeDatabase))
+}
+
+var errConfirm = errors.New("api: the confirmation does not match the database name")
+
+// removeDatabase takes a database created at run time out of the instance
+// (D48): the body must repeat its name, {"confirm": "<name>"}. Its files
+// are set aside, never deleted.
+func (s *server) removeDatabase(w http.ResponseWriter, r *http.Request, rt *state.Runtime) {
+	sess, ok := s.adminSession(w, r, rt, "database_remove")
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	var req struct {
+		Confirm string `json:"confirm"`
+	}
+	err := decodeJSON(r.Body, &req)
+	var where string
+	switch {
+	case err != nil || req.Confirm != name:
+		err = errConfirm
+	case rt.DropDatabase == nil:
+		err = errNotSupported
+	default:
+		if where, err = rt.DropDatabase(r.Context(), name); err == nil || where != "" {
+			rt.RemoveDatabase(name)
+		}
+	}
+	s.record(r, sess, access{event: "admin.database_remove", detail: name, err: err})
+	if err != nil {
+		s.adminFail(w, r, err)
+		return
+	}
+	s.reply(w, http.StatusOK, map[string]string{"database": name, "set_aside": where})
 }
 
 func (s *server) listDatabases(w http.ResponseWriter, r *http.Request, rt *state.Runtime) {

@@ -88,10 +88,11 @@ async function showSession() {
   $("login").hidden = true;
   $("logout").hidden = false;
   $("console").hidden = false;
-  fillDatabases(s.databases);
   admin = !!s.admin;
+  fillDatabases(s.databases);
   for (const b of document.querySelectorAll(".admin-only")) b.hidden = !s.admin;
   for (const b of document.querySelectorAll(".tables-only")) b.hidden = !s.create_tables;
+  markMain(); // after .admin-only: the main database cannot be removed
   selectTab("sql");
   await showTables();
   await loadQueries();
@@ -109,6 +110,27 @@ function fillDatabases(list, select = $("database").value) {
     return o;
   }));
   if (databases.some((d) => d.name === select)) $("database").value = select;
+  markMain();
+}
+
+// markMain shows, for the main database, that it is the manager of the
+// instance (keys, users, settings) and keeps it from being removed.
+function markMain() {
+  const d = databases.find((x) => x.name === $("database").value);
+  $("db-main-hint").hidden = !(d && d.default);
+  $("db-remove").hidden = !admin || !d || d.default;
+}
+
+// removeDatabase takes the selected database out after its name is typed
+// again (D48); its files are set aside on the server, never deleted.
+async function removeDatabase() {
+  const name = $("database").value;
+  const typed = window.prompt(t("web.db_remove_prompt") + " " + name);
+  if (typed === null) return;
+  const res = await api("DELETE", "/v1/databases/" + encodeURIComponent(name), { confirm: typed.trim() });
+  fillDatabases((await api("GET", "/v1/session")).databases, "");
+  say(t("web.db_removed") + " " + res.set_aside);
+  await databaseChanged();
 }
 
 // createDatabase creates a database at run time (administrators, D43) and
@@ -124,6 +146,7 @@ async function createDatabase() {
 
 // databaseChanged reloads what depends on the selected database.
 async function databaseChanged() {
+  markMain();
   $("result").replaceChildren();
   $("status").textContent = "";
   await showTables();
@@ -375,6 +398,7 @@ initAdmin({ api, t, say, handle, dbPath, refresh: () => showTables(), isAdmin: (
 $("run").addEventListener("click", run);
 $("database").addEventListener("change", () => databaseChanged().catch(handle));
 $("db-create").addEventListener("click", () => createDatabase().catch(handle));
+$("db-remove").addEventListener("click", () => removeDatabase().catch(handle));
 $("named-run").addEventListener("click", runNamed);
 $("named-delete").addEventListener("click", deleteNamed);
 $("save-query").addEventListener("click", saveNamed);

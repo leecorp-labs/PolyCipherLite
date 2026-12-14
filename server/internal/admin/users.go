@@ -29,6 +29,8 @@ type Users struct {
 	GrantsKey []byte
 	Auth      *auth.Service
 	Cost      *keyring.Argon2Params // Argon2id cost of new user keyrings (nil = default)
+	// Roles returns the roles of the instance (D45); nil = no roles.
+	Roles func() map[string]serverkeys.Role
 }
 
 // Info describes one user: never keys.
@@ -40,7 +42,9 @@ type Info struct {
 	QAdmin  bool              `json:"query_admin"`
 	Admin   bool              `json:"admin"`
 	Creates bool              `json:"create_tables"`
-	Decrypt []string          `json:"decrypt"` // the encrypted columns the user may open, never key names
+	Decrypt []string          `json:"decrypt"`   // the encrypted columns the user may open, never key names
+	Roles   []string          `json:"roles"`     // groups the user belongs to (D45)
+	InForce *Effective        `json:"effective"` // own grants plus those of the roles
 	Blocked bool              `json:"blocked"`
 	Revoked bool              `json:"revoked"`
 	Broken  bool              `json:"broken,omitempty"` // grants file altered or missing
@@ -65,7 +69,7 @@ func (u *Users) List() ([]Info, error) {
 }
 
 func (u *Users) info(name string) Info {
-	in := Info{Name: name, Tables: map[string]string{}, Queries: []string{}, Decrypt: []string{}, Blocked: u.Auth.Blocked(name)}
+	in := Info{Name: name, Tables: map[string]string{}, Queries: []string{}, Decrypt: []string{}, Roles: []string{}, Blocked: u.Auth.Blocked(name)}
 	g, err := u.grants(name)
 	if err != nil {
 		in.Broken = true
@@ -80,6 +84,11 @@ func (u *Users) info(name string) Info {
 	if g.Decrypt != nil {
 		in.Decrypt = g.Decrypt
 	}
+	if g.Roles != nil {
+		in.Roles = g.Roles
+	}
+	eff := u.Auth.Effective(g)
+	in.InForce = &Effective{Tables: eff.Tables, Decrypt: eff.Decrypt, SQL: eff.SQL, Queries: eff.Queries}
 	in.Creates = g.CreateTables
 	in.SQL, in.QAdmin, in.Admin, in.Revoked = g.SQL, g.QueryAdmin, g.Admin, u.Auth.Revoked(g.ID)
 	return in
@@ -114,6 +123,9 @@ func (u *Users) Create(g serverkeys.Grants, passphrase []byte) error {
 	if err := u.checkDecrypt(g); err != nil {
 		return err
 	}
+	if err := u.checkRoles(g); err != nil {
+		return err
+	}
 	var opts []keyring.Option
 	if u.Cost != nil {
 		opts = append(opts, keyring.WithArgon2Params(*u.Cost))
@@ -122,7 +134,14 @@ func (u *Users) Create(g serverkeys.Grants, passphrase []byte) error {
 	if err != nil {
 		return err
 	}
-	return serverkeys.WriteUser(u.Dir, g.User, kf, gf, ef)
+	if err := serverkeys.WriteUser(u.Dir, g.User, kf, gf, ef); err != nil || len(g.Roles) == 0 {
+		return err
+	}
+	written, err := u.grants(g.User) // with its public key: the envelope gets the roles' keys too
+	if err != nil {
+		return err
+	}
+	return u.writeEnvelope(written)
 }
 
 // SetGrants replaces the grants of an existing user, keeping its access id
@@ -143,6 +162,9 @@ func (u *Users) setGrants(g serverkeys.Grants) (revoked []string, err error) {
 	if err := u.checkDecrypt(g); err != nil {
 		return nil, err
 	}
+	if err := u.checkRoles(g); err != nil {
+		return nil, err
+	}
 	old, err := u.grants(g.User)
 	if err != nil {
 		return nil, err
@@ -152,16 +174,7 @@ func (u *Users) setGrants(g serverkeys.Grants) (revoked []string, err error) {
 		return nil, err
 	}
 	u.Auth.EndSessions(g.User, "grants changed")
-	still := map[string]bool{}
-	for _, p := range serverkeys.DecryptPurposes(u.Ring, g) {
-		still[p] = true
-	}
-	for _, p := range serverkeys.DecryptPurposes(u.Ring, old) {
-		if !still[p] {
-			revoked = append(revoked, p)
-		}
-	}
-	return revoked, nil
+	return lost(serverkeys.DecryptPurposes(u.Ring, u.Auth.Effective(old)), serverkeys.DecryptPurposes(u.Ring, u.Auth.Effective(g))), nil
 }
 
 // KeysChanged gives every user who may decrypt one of purposes the newest
@@ -182,14 +195,18 @@ func (u *Users) KeysChanged(purposes []string) error {
 		var users []serverkeys.Grants
 		for _, in := range list {
 			g, err := u.grants(in.Name)
-			if err != nil || !anyIn(serverkeys.DecryptPurposes(u.Ring, g), changed) {
+			if err != nil || !anyIn(serverkeys.DecryptPurposes(u.Ring, u.Auth.Effective(g)), changed) {
 				continue // an unreadable grants file already refuses the login
 			}
 			users = append(users, g)
 		}
 		// Every session of every user in one pass, before anyone can write
 		// with the new key: a reader never meets a value under a key it lacks.
-		errs = append(errs, u.Auth.RefreshAll(users, u.Ring))
+		inForce := make([]serverkeys.Grants, len(users))
+		for i, g := range users {
+			inForce[i] = u.Auth.Effective(g)
+		}
+		errs = append(errs, u.Auth.RefreshAll(inForce, u.Ring))
 		for _, g := range users {
 			errs = append(errs, u.writeEnvelope(g))
 		}
@@ -227,7 +244,7 @@ func (u *Users) grantCreator(user, table string) error {
 	if err := u.write(g); err != nil {
 		return err
 	}
-	return u.Auth.Refresh(user, g, u.Ring)
+	return u.Auth.Refresh(user, u.Auth.Effective(g), u.Ring)
 }
 
 // write stores the grants and, when the user has a public key, the
@@ -247,6 +264,7 @@ func (u *Users) write(g serverkeys.Grants) error {
 // writeEnvelope writes the envelope of g.User (once it has a public key)
 // and those of its API keys (D47).
 func (u *Users) writeEnvelope(g serverkeys.Grants) error {
+	g = u.Auth.Effective(g) // the keys of the roles too (D45)
 	if len(g.PublicKey) > 0 {
 		ef, err := serverkeys.SealEnvelope(u.Ring, u.GrantsKey, g)
 		if err != nil {

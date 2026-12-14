@@ -106,7 +106,7 @@ All in the `/data` volume of `pclited`:
 | File | What it is |
 |---|---|
 | `server.keyring`, `server.pass` | Server keyring and its passphrase (no passphrase file once the seal is enabled; then `server.keyring.sealed` marks it) |
-| `app.db` (and others) | Databases, sealed by `aeadvfs`; named queries in `pcl_queries`, tables created at run time in `pcl_tables`; the main database also keeps administrator settings in `pcl_settings` and the databases created at run time in `pcl_databases` (their file keys in its `pcl_keys`) |
+| `app.db` (and others) | Databases, sealed by `aeadvfs`; named queries in `pcl_queries`, tables created at run time in `pcl_tables`; the main database also keeps administrator settings in `pcl_settings` the roles in `pcl_roles` and the databases created at run time in `pcl_databases` (their file keys in its `pcl_keys`) |
 | `users/<name>.keyring`, `users/<name>.grants` | User keyrings (need the instance pepper) and authenticated grants |
 | `users/<name>.blocked`, `users/revoked.list` | Blocks after strikes, revoked access ids |
 | `*.anchor`, `*.canchor` | Anchors and continuous anchors |
@@ -178,8 +178,11 @@ stable and are cited in code comments as `ARCHITECTURE Dnn`.
 | [D42](docs/decisions/D42-settings-at-run-time-and-emergency-seal.md) | Settings at run time and the emergency seal | 28 |
 | [D43](docs/decisions/D43-databases-created-at-run-time.md) | Databases created at run time | 28 |
 | [D44](docs/decisions/D44-links-between-tables.md) | Links between tables | 28 |
+| [D45](docs/decisions/D45-roles.md) | Roles (groups of grants) | 29 |
 | [D46](docs/decisions/D46-extraction-for-recovery.md) | Extraction for recovery and analysis | 28 |
 | [D47](docs/decisions/D47-api-keys.md) | API keys | 28 |
+| [D48](docs/decisions/D48-removing-a-database.md) | Removing a database created at run time | 29 |
+| [D49](docs/decisions/D49-metrics-and-profiles.md) | Metrics and profiles | 31 |
 
 ## Threat model
 

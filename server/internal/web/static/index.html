@@ -42,6 +42,8 @@
         <input id="db-name" placeholder="sales" pattern="[a-z][a-z0-9_]*" maxlength="31" aria-label="">
         <button id="db-create" type="button" class="secondary" data-t="web.db_create"></button>
       </span>
+      <button id="db-remove" type="button" class="danger admin-only" hidden data-t="web.db_remove"></button>
+      <span id="db-main-hint" class="hint" hidden data-t="web.db_main_hint"></span>
       <span class="hint admin-only" hidden data-t="web.db_hint"></span>
     </div>
     <div id="pane-sql" class="pane split">
@@ -127,27 +129,58 @@
     </div>
 
     <div id="pane-users" class="pane" hidden>
-      <h2 data-t="web.users"></h2>
-      <div class="grid"><table id="users-list"></table></div>
-      <h2 id="nu-title" data-t="web.new_user"></h2>
-      <div class="bar">
-        <label><span data-t="web.user"></span> <input id="nu-name" placeholder="nurse"></label>
-        <label class="new-only"><span data-t="web.passphrase"></span> <input id="nu-pass" type="password" autocomplete="new-password"></label>
-        <label class="new-only"><span data-t="web.repeat_passphrase"></span> <input id="nu-pass2" type="password" autocomplete="new-password"></label>
-      </div>
-      <p class="hint" data-t="web.roles_hint"></p>
-      <div class="grid"><table id="nu-roles"></table></div>
-      <div class="bar">
-        <label><input id="nu-sql" type="checkbox"> <span data-t="web.grant_sql"></span></label>
-        <label><input id="nu-qadmin" type="checkbox"> <span data-t="web.grant_queries"></span></label>
-        <label><input id="nu-tables" type="checkbox"> <span data-t="web.grant_tables"></span></label>
-        <label><input id="nu-admin" type="checkbox"> <span data-t="web.grant_admin"></span></label>
-        <label><span data-t="web.grant_run"></span> <input id="nu-queries" placeholder="by_email, sales.totals"></label>
-      </div>
-      <div class="bar">
-        <button id="nu-save" type="button" data-t="web.create_user"></button>
-        <button id="nu-cancel" type="button" class="secondary" hidden data-t="web.cancel"></button>
-      </div>
+      <section class="block">
+        <h2 data-t="web.users"></h2>
+        <div class="grid"><table id="users-list"></table></div>
+      </section>
+
+      <section id="nu-form" class="block">
+        <h2 id="nu-title" data-t="web.new_user"></h2>
+        <div class="form-grid">
+          <label><span data-t="web.user"></span> <input id="nu-name" placeholder="nurse"></label>
+          <label class="new-only"><span data-t="web.passphrase"></span> <input id="nu-pass" type="password" autocomplete="new-password"></label>
+          <label class="new-only"><span data-t="web.repeat_passphrase"></span> <input id="nu-pass2" type="password" autocomplete="new-password"></label>
+        </div>
+        <h3 data-t="web.groups"></h3>
+        <p class="hint" data-t="web.user_groups_hint"></p>
+        <div id="nu-groups" class="bar"></div>
+        <p id="nu-groups-none" class="hint" hidden data-t="web.group_none"></p>
+        <h3 data-t="web.user_own_grants"></h3>
+        <p class="hint" data-t="web.roles_hint"></p>
+        <div id="nu-grid" class="grants"></div>
+        <div class="bar">
+          <label class="inline"><input id="nu-sql" type="checkbox"> <span data-t="web.grant_sql"></span></label>
+          <label class="inline"><input id="nu-qadmin" type="checkbox"> <span data-t="web.grant_queries"></span></label>
+          <label class="inline"><input id="nu-tables" type="checkbox"> <span data-t="web.grant_tables"></span></label>
+          <label class="inline"><input id="nu-admin" type="checkbox"> <span data-t="web.grant_admin"></span></label>
+          <label><span data-t="web.grant_run"></span> <input id="nu-queries" placeholder="by_email, sales.totals"></label>
+        </div>
+        <div class="bar">
+          <button id="nu-save" type="button" data-t="web.create_user"></button>
+          <button id="nu-cancel" type="button" class="secondary" hidden data-t="web.cancel"></button>
+        </div>
+      </section>
+
+      <section class="block">
+        <h2 data-t="web.groups"></h2>
+        <p class="hint" data-t="web.groups_hint"></p>
+        <p id="rl-empty" class="hint" hidden data-t="web.group_none"></p>
+        <div class="grid"><table id="rl-list"></table></div>
+        <h3 id="rl-title" data-t="web.group_new"></h3>
+        <div class="form-grid">
+          <label><span data-t="web.group_name"></span> <input id="rl-name" placeholder="nurses" pattern="[a-z][a-z0-9_-]*"></label>
+          <label><span data-t="web.group_desc"></span> <input id="rl-desc" maxlength="200" placeholder="ward nurses"></label>
+        </div>
+        <div id="rl-grid" class="grants"></div>
+        <div class="bar">
+          <label class="inline"><input id="rl-sql" type="checkbox"> <span data-t="web.grant_sql"></span></label>
+          <label><span data-t="web.grant_run"></span> <input id="rl-queries" placeholder="by_ward"></label>
+        </div>
+        <div class="bar">
+          <button id="rl-save" type="button" data-t="web.group_save"></button>
+          <button id="rl-cancel" type="button" class="secondary" hidden data-t="web.cancel"></button>
+        </div>
+      </section>
     </div>
 
     <div id="pane-settings" class="pane" hidden>

@@ -60,7 +60,7 @@ func (s *Service) KeySession(token, remote string) (sess *Session, err error) {
 		return nil, err
 	}
 	s.limit.succeed(limitKey)
-	return s.sessions.addToken(token, &Session{User: k.Owner, Keyring: keys, Grants: g, APIKey: id}, now), nil
+	return s.sessions.addToken(token, &Session{User: k.Owner, Keyring: keys, Grants: s.Effective(g), APIKey: id}, now), nil
 }
 
 // keyOwner reads the grants of a key's owner, refusing a blocked or

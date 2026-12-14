@@ -6,6 +6,33 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+Stages 29 and 31 of the [ROADMAP](ROADMAP.md): groups of grants, users by
+database, removing a database, metrics and profiles. The library API is
+unchanged; databases and files of 0.1.x open as they are. Going back to
+0.1.x after linking users to groups: those users cannot sign in there
+(their grants file names their groups, which 0.1.x refuses); unlink them
+first.
+
+### Added
+
+- Roles (groups of grants): an administrator defines tables of any
+  database, encrypted columns, SQL and named queries once and links users
+  to them; members and their API keys get them at once, and columns they
+  lose get new keys (`/v1/roles`, Users tab).
+- The Users tab shows the grants of every database, grouped by database,
+  for users and groups.
+- Removing a database created at run time (`DELETE /v1/databases/{name}`
+  with its name typed again, or the database bar): its files are set aside
+  under `removed/`, never deleted.
+- The console marks the main database as the manager of the instance.
+- Metrics for Prometheus and Go profiles (`PCLITE_METRICS_ADDR`,
+  `PCLITE_PPROF`), off by default, on a TLS listener apart from the API:
+  requests and latency by route pattern, audited events (logins, refusals,
+  strikes, blocks), re-encryption, the seal, sessions, the WAL of each
+  database and the Go runtime; never values, keys, table or user names.
+
 ## [0.1.1] - 2026-12-14
 
 ### Fixed
@@ -160,6 +187,7 @@ parties yet.
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.
 
-[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/leecorp-labs/PolyCipherLite/releases/tag/v0.1.0

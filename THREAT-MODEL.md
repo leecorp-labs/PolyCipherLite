@@ -53,6 +53,10 @@ Checked end to end by `server/internal/scenario` (2026-12-03).
 
 ## Not covered
 
+- **The metrics port** (off by default, [D49](docs/decisions/D49-metrics-and-profiles.md)):
+  it shows counts and times, not data, but tells how busy the instance is
+  and, with `PCLITE_PPROF=on`, its internals. Keep it reachable only by the
+  monitoring host.
 - **Process memory.** SQLite works on plaintext pages; keys live in memory
   while in use. Root, a debugger or a memory dump of the host sees them.
 - **A compromised application or service.** It holds the keys it uses.

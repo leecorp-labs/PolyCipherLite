@@ -25,6 +25,16 @@ type Record struct {
 type Log struct {
 	mu sync.Mutex
 	w  io.Writer
+	// observe, when set, sees every record after it is stamped (metrics,
+	// ARCHITECTURE D49); it must not block.
+	observe func(Record)
+}
+
+// Observe sets a function that sees every record written from now on.
+func (l *Log) Observe(fn func(Record)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.observe = fn
 }
 
 // New writes records to w.
@@ -47,4 +57,7 @@ func (l *Log) Write(r Record) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	_, _ = l.w.Write(append(line, '\n'))
+	if l.observe != nil {
+		l.observe(r)
+	}
 }

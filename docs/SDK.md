@@ -5,7 +5,7 @@ the command-line tool instead, see [USAGE.md](USAGE.md). Design decisions
 and their reasons are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ```sh
-go get github.com/leecorp-labs/PolyCipherLite@v0.1.1
+go get github.com/leecorp-labs/PolyCipherLite@v0.2.0
 ```
 
 ## How it works

@@ -67,6 +67,12 @@ type Config struct {
 	KeyRotation time.Duration
 	// Reencrypt is how values under older keys are sealed again (D38).
 	Reencrypt Reencrypt
+	// MetricsAddr (PCLITE_METRICS_ADDR, default empty = off) serves
+	// Prometheus metrics at /metrics on a listener of its own, with the
+	// API's TLS (D49); Pprof (PCLITE_PPROF, default off) adds the Go
+	// profiles under /debug/pprof/ there.
+	MetricsAddr string
+	Pprof       bool
 	// Writes is the default tuning of the writes (D41); an administrator
 	// can change it in the web console, and the saved value wins.
 	Writes Writes
@@ -147,7 +153,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if c.Reencrypt, err = parseReencrypt(getenv); err != nil {
 		return Config{}, err
 	}
-	if c.Writes, err = parseWrites(getenv); err != nil {
+	if err := parseRuntime(&c, getenv); err != nil {
 		return Config{}, err
 	}
 	return c, nil
@@ -338,4 +344,26 @@ func sizeMB(getenv func(string) string, name string, def int64) (int64, error) {
 		return 0, fmt.Errorf("%w: %s=%q (0, or a size such as 64MB or 1GB, up to 1024GB)", ErrInvalid, name, getenv(name))
 	}
 	return n * mult, nil
+}
+
+// parseRuntime reads the writes (D41) and the metrics (D49).
+func parseRuntime(c *Config, getenv func(string) string) (err error) {
+	if c.Writes, err = parseWrites(getenv); err != nil {
+		return err
+	}
+	return parseMetrics(c, getenv)
+}
+
+func parseMetrics(c *Config, getenv func(string) string) (err error) {
+	c.MetricsAddr = strings.TrimSpace(getenv("PCLITE_METRICS_ADDR"))
+	if c.Pprof, err = onOff("PCLITE_PPROF", getenv("PCLITE_PPROF"), false); err != nil {
+		return err
+	}
+	switch {
+	case c.Pprof && c.MetricsAddr == "":
+		return fmt.Errorf("%w: PCLITE_PPROF=on needs PCLITE_METRICS_ADDR", ErrInvalid)
+	case c.MetricsAddr != "" && c.MetricsAddr == c.Addr:
+		return fmt.Errorf("%w: PCLITE_METRICS_ADDR must differ from PCLITE_SERVER_ADDR", ErrInvalid)
+	}
+	return nil
 }

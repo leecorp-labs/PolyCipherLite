@@ -25,11 +25,13 @@ type grantsRequest struct {
 	// whose encrypted columns the user may open (D37).
 	CreateTables bool     `json:"create_tables"`
 	Decrypt      []string `json:"decrypt"`
+	// Roles are the groups the user belongs to (D45).
+	Roles []string `json:"roles"`
 }
 
 func (g grantsRequest) grants(user string) serverkeys.Grants {
 	return serverkeys.Grants{User: user, Tables: g.Tables, SQL: g.SQL, Queries: g.Queries, QueryAdmin: g.QueryAdmin,
-		Admin: g.Admin, CreateTables: g.CreateTables, Decrypt: g.Decrypt}
+		Admin: g.Admin, CreateTables: g.CreateTables, Decrypt: g.Decrypt, Roles: g.Roles}
 }
 
 type newUserRequest struct {

@@ -101,3 +101,61 @@ func (i *Instance) AddDatabase(ctx context.Context, name, by string) (*state.Dat
 	i.more[name] = d
 	return &state.Database{Name: name, DB: d.db, ReadDB: d.readDB, Policy: d.policy, Writes: d.writes}, nil
 }
+
+// ErrNotRemovable means a database that was not created at run time: the
+// main one, or one of PCLITE_DATABASES_FILE (remove it from that file).
+var ErrNotRemovable = errors.New("instance: only databases created at run time can be removed")
+
+// RemoveDatabase takes a database created at run time out of the instance
+// (ARCHITECTURE D48). Nothing is deleted: its files move to
+// <folder of the main database>/removed/<name>-<time>/, and its file key
+// stays in pcl_keys, so the copy can still be opened (by restoring it as a
+// databases-file entry). The name cannot be used again. It returns the
+// folder the files went to.
+func (i *Instance) RemoveDatabase(ctx context.Context, name string) (string, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if name == i.main.name {
+		return "", ErrNotRemovable
+	}
+	d, ok := i.more[name]
+	if !ok {
+		return "", ErrUnknownDatabase
+	}
+	var path string
+	err := i.main.db.QueryRowContext(ctx, `SELECT path FROM `+databasesTable+` WHERE name = ?`, name).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotRemovable
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := i.main.writes.Do(func() error {
+		_, err := i.main.db.ExecContext(ctx, `DELETE FROM `+databasesTable+` WHERE name = ?`, name)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	delete(i.more, name)
+	if err := d.close(); err != nil {
+		return "", err
+	}
+	return setAside(i.dir, name, path)
+}
+
+// setAside moves the database file and its WAL and shared-memory files to
+// a new folder under removed/.
+func setAside(dir, name, path string) (string, error) {
+	to := filepath.Join(dir, "removed", name+"-"+time.Now().UTC().Format("20060102T150405Z"))
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return "", err
+	}
+	var errs []error
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		err := os.Rename(path+suffix, filepath.Join(to, filepath.Base(path)+suffix))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return to, errors.Join(errs...)
+}

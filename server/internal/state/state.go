@@ -8,6 +8,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/leecorp-labs/PolyCipherLite/internal/serverkeys"
 	"github.com/leecorp-labs/PolyCipherLite/policy"
 
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/admin"
@@ -38,9 +39,14 @@ type Runtime struct {
 	RotateTable   func(ctx context.Context, db, table, by string) error
 	Reencrypt     func(ctx context.Context, db, table, by string) (Reencrypted, error)
 	PendingValues func(ctx context.Context, db, table string) (int, error)
+	// Roles keeps the roles of the instance (D45); nil when not supported.
+	Roles RoleStore
 	// CreateDatabase creates and opens a database at run time (D43); nil
 	// when not supported.
 	CreateDatabase func(ctx context.Context, name, by string) (*Database, error)
+	// DropDatabase takes a database created at run time out of the instance,
+	// setting its files aside (D48); it returns where they went.
+	DropDatabase func(ctx context.Context, name string) (string, error)
 	// Tuning reads and changes the settings (D41, D42); nil when not
 	// supported.
 	Tuning Tuner
@@ -120,6 +126,13 @@ type WALStat struct {
 	Forced      int64  `json:"forced"`
 }
 
+// RoleStore keeps the roles (groups of grants) of the instance (D45).
+type RoleStore interface {
+	Roles() map[string]serverkeys.Role
+	SaveRole(ctx context.Context, r serverkeys.Role, by string) error
+	DeleteRole(ctx context.Context, name string) error
+}
+
 // Tuner reads and changes the settings of the open instance.
 type Tuner interface {
 	// Settings returns the settings in force and the groups an
@@ -185,6 +198,13 @@ func (rt *Runtime) AddDatabase(d *Database) {
 		rt.More = map[string]*Database{}
 	}
 	rt.More[d.Name] = d
+}
+
+// RemoveDatabase takes a database out of the runtime (D48).
+func (rt *Runtime) RemoveDatabase(name string) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	delete(rt.More, name)
 }
 
 // Names lists the databases, the default one first.

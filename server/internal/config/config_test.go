@@ -201,3 +201,29 @@ func TestWritesSettings(t *testing.T) {
 		}
 	}
 }
+
+// TestMetricsSettings (D49): off by default; pprof needs the metrics
+// address, which must differ from the API's.
+func TestMetricsSettings(t *testing.T) {
+	m := required()
+	if c, err := config.FromEnv(env(m)); err != nil || c.MetricsAddr != "" || c.Pprof {
+		t.Fatalf("default: %+v %v", c, err)
+	}
+	m["PCLITE_METRICS_ADDR"], m["PCLITE_PPROF"] = ":9443", "on"
+	if c, err := config.FromEnv(env(m)); err != nil || c.MetricsAddr != ":9443" || !c.Pprof {
+		t.Fatalf("on: %+v %v", c, err)
+	}
+	for k, v := range map[string]string{"PCLITE_METRICS_ADDR": ":8443", "PCLITE_PPROF": "yes"} {
+		bad := required()
+		bad["PCLITE_METRICS_ADDR"] = ":9443"
+		bad[k] = v
+		if _, err := config.FromEnv(env(bad)); !errors.Is(err, config.ErrInvalid) {
+			t.Errorf("%s=%s accepted: %v", k, v, err)
+		}
+	}
+	only := required()
+	only["PCLITE_PPROF"] = "on"
+	if _, err := config.FromEnv(env(only)); !errors.Is(err, config.ErrInvalid) {
+		t.Errorf("pprof without metrics accepted: %v", err)
+	}
+}
