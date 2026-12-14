@@ -124,6 +124,7 @@ var setupErrors = []struct {
 	{passrule.ErrTooShort, http.StatusBadRequest, "weak_passphrase"},
 	{passrule.ErrTooLong, http.StatusBadRequest, "weak_passphrase"},
 	{serverkeys.ErrUserName, http.StatusBadRequest, "bad_user_name"},
+	{setup.ErrObviousAdmin, http.StatusBadRequest, "obvious_admin"},
 	{ErrSetupOpen, http.StatusInternalServerError, "setup_not_opened"},
 }
 

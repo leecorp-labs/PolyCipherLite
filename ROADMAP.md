@@ -47,13 +47,15 @@ current stages are validated in use; until then the API may change.
 | 25 | Key dates in the keyring (`Key.Created`, `OlderThan`) and the file key in use (`aeadvfs.RekeyPages`, temporary copy on disk); file key study | done ([D39](docs/decisions/D39-key-dates-and-the-file-key.md)) |
 | 26 | Unseal page in the web console; web setup of a new instance (`PCLITE_WEB_SETUP`): unseal passphrase and first administrator, once | done ([D40](docs/decisions/D40-web-setup-of-a-new-instance.md)) |
 | 27 | Writes: background WAL checkpoints with soft and hard limits, a queue of writers per database, set at run time from the web console (`/v1/settings`) | done ([D41](docs/decisions/D41-background-checkpoints-and-write-queue.md)) |
-| 28 | Web management: settings at run time (rotation, re-encryption, sessions, strikes, plain login) and the emergency seal; databases created from the console; links between tables (by id or blind); tables pane redesigned | done ([D42](docs/decisions/D42-settings-at-run-time-and-emergency-seal.md), [D43](docs/decisions/D43-databases-created-at-run-time.md), [D44](docs/decisions/D44-links-between-tables.md)) |
-| 29 | Web console templates: tables and queries to start from | planned |
-| 30 | Monitoring, near the end: Prometheus metrics (requests and latency per route, re-encryption progress, refused logins, Go runtime) and Go profiles (pprof), both off by default, on an internal port apart from the API; counts and times only, never data, keys or user names | planned |
+| 28 | Web management: settings at run time (rotation, re-encryption, sessions, strikes, plain login) and the emergency seal; databases created from the console; links between tables (by id or blind); tables pane redesigned; `pclited extract` for recovery and analysis; API keys created by each user | done ([D42](docs/decisions/D42-settings-at-run-time-and-emergency-seal.md), [D43](docs/decisions/D43-databases-created-at-run-time.md), [D44](docs/decisions/D44-links-between-tables.md), [D46](docs/decisions/D46-extraction-for-recovery.md), [D47](docs/decisions/D47-api-keys.md)) |
+| 29 | Users by database: the Users tab lists each database and its tables to grant (roles and encrypted columns); roles (groups) that bundle databases, tables and keys, with users linked to them; removing a database created at run time | planned |
+| 30 | Web console templates: tables and queries to start from | planned |
+| 31 | Monitoring, near the end: Prometheus metrics (requests and latency per route, re-encryption progress, refused logins, Go runtime) and Go profiles (pprof), both off by default, on an internal port apart from the API; counts and times only, never data, keys or user names | planned |
 
 ## Next
 
-- Validate the current stages in use, then release `v0.1.0`.
+- `v0.1.0` released with stages 0 to 28 ([CHANGELOG](CHANGELOG.md)).
+- Stage 29: users by database, roles (groups) and removing a database.
 - Open proposals: [PROPOSALS.md](PROPOSALS.md) (the rest of the
   performance work, cipher profiles, an own SQLite build, offline
   decryption, and others).

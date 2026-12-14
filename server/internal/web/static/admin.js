@@ -8,6 +8,7 @@
 import { ADMIN_INFO, sealFor } from "./exchange.js";
 import { initSettings, loadSettings } from "./settings.js";
 import { initTables, showTablesPane } from "./tables.js";
+import { initKeys, loadKeys as loadAPIKeys } from "./keys.js";
 
 let ctx; // { api, t, say, handle, dbPath, refresh }
 const $ = (id) => document.getElementById(id);
@@ -200,11 +201,13 @@ export function initAdmin(context) {
   $("nu-cancel").addEventListener("click", resetUserForm);
   initSettings(context);
   initTables(context);
+  initKeys(context);
 }
 
 export async function show(tab) {
   if (tab === "tables") await showTablesPane();
   if (tab === "users") { resetUserForm(); await loadUsers(); }
   if (tab === "settings") await loadSettings();
+  if (tab === "keys") await loadAPIKeys();
   if (tab === "api") await loadRoutes();
 }

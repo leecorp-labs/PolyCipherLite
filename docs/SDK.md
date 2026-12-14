@@ -49,6 +49,46 @@ _ = r.Merge(newer, []string{"column:notes.body"})     // add newer keys of held 
 due := r.OlderThan(90 * 24 * time.Hour)               // purposes whose active key is old or undated
 ```
 
+## One keyring or several
+
+What opens what, step by step. The whole flow, with every step checked, is
+[examples/users](../examples/users/main.go) (run by the tests).
+
+| You need | Keyrings | Who holds the file key |
+|---|---|---|
+| One program, everyone sees everything | one: the file key and every column key | the program |
+| One program serving people who see different columns | the program's (all keys) and one per person with only their column keys | the program: it opens the file; each person's `policy.DB` uses their keyring |
+| A person opening the database alone (another process, a copy) | theirs must include the file key | that person too: with it they read the schema and every plaintext column |
+
+1. **Create** the program's keyring once: `Rotate` the file purpose and one
+   purpose per encrypted column (or one per table with `TableKey`: then one
+   key opens every encrypted column of that table).
+2. **Seal** each keyring before storing it, apart from the database:
+   - `SealWithPassphrase` (Argon2id; `WithArgon2Params` sets the cost);
+   - pass `WithPepper(secret)` to `keyring.New` (or `Share`) and to
+     `OpenWithPassphrase` to need a second secret kept elsewhere: the
+     passphrase and the pepper open it together, neither alone;
+   - or `Seal(w)` with a `Wrapper`, for example `NewKeyWrapper(kek)` with a
+     key from your KMS or HSM, and no passphrase.
+3. **Give a person access**: `p, _ := app.Share([]string{"column:patients.name"})`,
+   sealed with that person's passphrase. Opened, it is passed to
+   `policy.New(db, policy, p)`.
+4. **What a person without a key sees**: `Get`, `FindBy` and `Scan` refuse
+   or leave out that column (`policy.ErrNoAccess`, reported to `WithAudit`);
+   plain SQL over the open file returns sealed bytes, never the value.
+5. **Rotate**: `app.Rotate(purpose)`, save the program's keyring, then give
+   the new key to whoever holds the purpose:
+   `next, _ := app.Share([]string{purpose}); person.Merge(next, []string{purpose})`
+   and seal their keyring again. Until then they open the older values but
+   not the new ones.
+6. **Take access away**: rotate the purpose, re-encrypt the values
+   (`ReencryptBatch` until `Done`) and do not give that person the new key;
+   the key they kept then opens nothing.
+7. **More databases**: one file purpose per database (`file:<db>`); set
+   `Policy.Namespace` so two databases with the same table names never share
+   column keys (`column:<ns>.<table>.<column>`); a table that needs its own
+   file key goes in an attached file (`aeadvfs.Attach`).
+
 ## File layer
 
 ```go
@@ -184,6 +224,37 @@ left, _ := d.PendingValues(ctx, "users") // values still under older keys
 check, _ := d.CheckTable(ctx, "users")   // opens every value and checks its blind index
 ```
 
+## Many writers: a queue and background checkpoints
+
+With several goroutines writing, two things make some writes wait seconds
+([D41](decisions/D41-background-checkpoints-and-write-queue.md)): SQLite
+runs the WAL checkpoint inside whichever commit passes 1,000 pages, and
+writers take the lock in no order. Turn off the inline checkpoint, run it in
+the background, and queue the writes of the database:
+
+```go
+db, _ := aeadvfs.Open("app.db", "app", func(c *sqlite3.Conn) error {
+	return c.Exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; " + aeadvfs.NoAutoCheckpoint)
+})
+q := &policy.WriteQueue{}                       // one per database file
+d, _ := policy.New(db, p, ring, policy.WithWriteQueue(q))
+cp, _ := aeadvfs.StartCheckpointer(db, "app.db", q, aeadvfs.CheckpointSettings{
+	Every:     time.Second, // passive checkpoint
+	SoftLimit: 64 << 20,    // above it, truncate the WAL when no reader holds it
+	HardLimit: 1 << 30,     // above it, hold the writers and truncate (up to 5 s)
+})
+defer cp.Stop()
+cp.Set(aeadvfs.CheckpointSettings{Every: 500 * time.Millisecond}) // change while running
+st := cp.Stats()                                                   // WAL size, frames behind, counts
+q.SetOn(false)                                                     // off: writes run at once
+```
+
+Measured with 8 writers and 4 readers: the longest wait fell from 11 s to
+about 100 ms, and p99 to 2 to 4 ms with the queue. The queue serves one
+process: another program writing the same file is not queued. The whole program, with links between tables
+and eight writers, is [examples/writers](../examples/writers/main.go) (run
+by the tests).
+
 ## Links between tables
 
 A column with `References` holds the row key of another table of the same
@@ -208,3 +279,16 @@ with `PRAGMA foreign_keys=ON` (`aeadvfs.Open(path, vfs, func(c *sqlite3.Conn)
 error { return c.Exec("PRAGMA foreign_keys=ON") })`). A blind link keeps
 the target sealed: without the column key nobody sees which row it points
 to; deleting the target is not checked.
+
+## Reading a whole table
+
+`Scan` reads every row of a table in batches, with the values the keyring
+opens; a value it cannot open (no key, or damaged) is named instead of
+stopping the read. `pclited extract` uses it to write a whole instance in
+clear ([D46](decisions/D46-extraction-for-recovery.md)).
+
+```go
+err := d.Scan(ctx, "users", func(row policy.Row, unreadable []string) error {
+	return enc.Encode(row) // unreadable: the columns left out of this row
+})
+```

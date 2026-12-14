@@ -19,6 +19,10 @@ import (
 // ErrDone means the instance already has a server keyring: setup is over.
 var ErrDone = errors.New("setup: the instance is already set up")
 
+// ErrObviousAdmin refuses an administrator called "admin": the name is one
+// of the three values that open an extraction (ARCHITECTURE D46).
+var ErrObviousAdmin = errors.New(`setup: choose an administrator name other than "admin"`)
+
 // Instance is where a new instance goes.
 type Instance struct {
 	KeyringFile  string   // server keyring to create
@@ -36,6 +40,15 @@ func (i *Instance) Needed() bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
+// checkNew refuses the obvious administrator name and a weak unseal
+// passphrase.
+func checkNew(unsealPass, admin []byte) error {
+	if string(admin) == "admin" {
+		return ErrObviousAdmin
+	}
+	return passrule.Check(unsealPass, passrule.MinServer)
+}
+
 // Create makes the server keyring and the administrator admin. The server
 // keyring is sealed for good under unsealPass: it opens only with that
 // passphrase typed, after every restart. The keyring is written last, so a
@@ -46,7 +59,7 @@ func (i *Instance) Create(unsealPass, admin, adminPass []byte) error {
 	if !i.Needed() {
 		return ErrDone
 	}
-	if err := passrule.Check(unsealPass, passrule.MinServer); err != nil {
+	if err := checkNew(unsealPass, admin); err != nil {
 		return err
 	}
 	var opts []keyring.Option

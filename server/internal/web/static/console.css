@@ -100,7 +100,8 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; white-space:
 .source { font-style: italic; }
 .danger-zone { border-color: var(--warn); }
 .danger-zone h2 { color: var(--warn); }
-#pane-settings, #pane-tables { gap: 16px; }
+#pane-settings, #pane-tables, #pane-keys { gap: 16px; }
+input.token { width: min(640px, 100%); font-family: ui-monospace, monospace; }
 @media (max-width: 700px) {
   .types { grid-template-columns: 1fr; }
   .cards { grid-template-columns: 1fr; }

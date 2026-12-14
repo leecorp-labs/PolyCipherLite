@@ -77,9 +77,9 @@ func TestSetupRoutes(t *testing.T) {
 		t.Fatalf("needed: %d %v", code, out)
 	}
 	for name, try := range map[string][2]string{
-		"weak unseal":   {sealedSetup(t, h, "admin", "admin", "short", setupAdmin), "weak_passphrase"},
-		"weak admin":    {sealedSetup(t, h, "admin", "admin", setupUnseal, "short"), "weak_passphrase"},
-		"other binding": {sealedSetup(t, h, "admin", "mallory", setupUnseal, setupAdmin), "bad_secret"},
+		"weak unseal":   {sealedSetup(t, h, "chief", "chief", "short", setupAdmin), "weak_passphrase"},
+		"weak admin":    {sealedSetup(t, h, "chief", "chief", setupUnseal, "short"), "weak_passphrase"},
+		"other binding": {sealedSetup(t, h, "chief", "mallory", setupUnseal, setupAdmin), "bad_secret"},
 		"bad name":      {sealedSetup(t, h, "../x", "../x", setupUnseal, setupAdmin), "bad_user_name"},
 		"no exchange":   {`{"admin":"admin","id":"x","public_key":"","nonce":"","ciphertext":""}`, "bad_secret"},
 	} {
@@ -88,7 +88,7 @@ func TestSetupRoutes(t *testing.T) {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
 	}
-	body := sealedSetup(t, h, "admin", "admin", setupUnseal, setupAdmin)
+	body := sealedSetup(t, h, "chief", "chief", setupUnseal, setupAdmin)
 	if code, out := send(h, call{method: "POST", path: "/v1/setup", body: body}); code != 201 || f.opened != 1 {
 		t.Fatalf("setup: %d %v", code, out)
 	}

@@ -6,9 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-First version, not released yet. Stages 0 to 28 of the
-[ROADMAP](ROADMAP.md); each links to its decision in
-[docs/decisions/](docs/decisions/).
+## [0.1.0] - 2026-12-14
+
+First version: stages 0 to 28 of the [ROADMAP](ROADMAP.md); each links to
+its decision in [docs/decisions/](docs/decisions/). The Go library is the
+module `github.com/leecorp-labs/PolyCipherLite` (`go get
+github.com/leecorp-labs/PolyCipherLite@v0.1.0`); the server `pclited` and
+the tool `pclite` ship as binaries and images. Not reviewed by third
+parties yet.
 
 ### Fixed
 
@@ -43,7 +48,7 @@ First version, not released yet. Stages 0 to 28 of the
   auto-increment keys, namespaces per database, key usage, re-encryption,
   blind indexes for hand-written queries, links between tables
   (`References`: a SQL foreign key, or a blind link sealed with its
-  value); a queue that serves the writes
+  value), `Scan` to read every row with what the keyring opens; a queue that serves the writes
   of a database in turn (`WriteQueue`).
 - `aeadvfs.StartCheckpointer`: WAL checkpoints in the background with a
   soft and a hard size limit, changed while running.
@@ -88,6 +93,15 @@ First version, not released yet. Stages 0 to 28 of the
 - Settings at run time in the console's Settings tab or `/v1/settings`:
   key rotation and re-encryption, session lifetime, strikes, plain login;
   an emergency seal button (`POST /v1/seal`).
+- API keys: every user creates keys for their programs in the console's
+  API keys tab or `/v1/api-keys`, with their own grants, and revokes them;
+  administrators revoke anyone's. Programs send `Authorization: Bearer
+  pclk_...` and need neither the login exchange nor the plain login.
+- The web setup no longer fills in the name `admin` and refuses it.
+- `pclited extract --out FOLDER --insecure-plaintext`: every value of every
+  database in clear (JSON Lines per table and a manifest), for recovery and
+  analysis; needs the server keyring passphrase and an administrator's name
+  and passphrase, the server stopped; audited as insecure.
 - Databases created from the console or `POST /v1/databases`, with no
   passphrase: the file key is made by the server and kept in the main
   database.
@@ -118,8 +132,15 @@ First version, not released yet. Stages 0 to 28 of the
 - GitHub Actions workflow over the Compose services; release binaries
   (`dist`) for Linux amd64 and arm64.
 - Docker Compose services for build, tests, lint, vulnerability checks,
-  fuzzing, benchmarks, a load test, a large re-encryption test, resilience tests of the library, the tool and the server, an API load
-  profile, the web
-  console check and a trial instance with an end-to-end check.
+  fuzzing, benchmarks, a load test, a large re-encryption test, resilience
+  tests of the library, the tool and the server, an API load profile, the
+  web console check and a trial instance with an end-to-end check.
+- Runnable examples, run by the tests: `examples/minimal` (the README),
+  `examples/users` (one keyring per person: what each sees, a rotation with
+  Merge, access taken away, the file key) and `examples/writers` (many
+  writers, the queue, background checkpoints and links between tables).
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.
+
+[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/leecorp-labs/PolyCipherLite/releases/tag/v0.1.0

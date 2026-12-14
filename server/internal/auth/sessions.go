@@ -20,6 +20,9 @@ type Session struct {
 	User    string
 	Keyring *keyring.Keyring
 	Grants  serverkeys.Grants // table roles, from the authenticated grants file
+	// APIKey is the id of the API key that opened the session (D47); empty
+	// for a login with the passphrase.
+	APIKey  string
 	created time.Time
 	expires time.Time
 }
@@ -75,6 +78,31 @@ func (s *sessions) get(token string, now time.Time) (*Session, bool) {
 	}
 	sess.expires = now.Add(s.ttl)
 	return sess, true
+}
+
+// addToken keeps a session under a token chosen by the caller (an API key).
+func (s *sessions) addToken(token string, sess *Session, now time.Time) *Session {
+	id := sha256.Sum256([]byte(token))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess.created, sess.expires = now, now.Add(s.ttl)
+	if old, ok := s.byID[id]; ok { // two first requests at once: keep one
+		sess.Keyring.Wipe()
+		return old
+	}
+	s.byID[id] = sess
+	return sess
+}
+
+// removeKey ends the sessions opened by API key id.
+func (s *sessions) removeKey(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for sid, sess := range s.byID {
+		if sess.APIKey == id { // the key id is public (listed in /v1/api-keys), not the secret, which is never stored
+			s.drop(sid, sess)
+		}
+	}
 }
 
 // remove ends the session of token.

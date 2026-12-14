@@ -4,8 +4,12 @@ Layered encryption for SQLite in pure Go (no CGO): the database file, each
 table and each column, with keys per user, integrity checks and rollback
 detection.
 
-> **Status:** early development, no released version. Not reviewed by third
-> parties: do not use it to protect real data yet. See [ROADMAP.md](ROADMAP.md).
+> **Status:** `v0.1.0`, still in testing but stable for writing: it passed a
+> large test battery, with a million rows re-encrypted under live traffic and
+> the process killed and the files damaged mid-write, every value checked
+> afterwards. Not reviewed by third parties yet. Keep backups (`pclite backup`)
+> and test restoring them. See [CHANGELOG.md](CHANGELOG.md) and
+> [ROADMAP.md](ROADMAP.md).
 
 | You want to | Use | Guide |
 |---|---|---|
@@ -27,7 +31,7 @@ docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring 
 docker compose run --rm $V pclite keyring rotate --keyring /data/server.keyring --purpose server:pepper
 docker compose run --rm $V pclite passfile --out /data/server.pass   # the server passphrase again, so it opens alone
 docker compose run --rm $V pclite user add --keyring /data/server.keyring --users /data/users \
-  --name admin --grant admin,sql,queries,tables
+  --name ops-chief --grant admin,sql,queries,tables   # a name that is not obvious: it also guards the extraction
 
 docker compose up -d pclited
 ```
@@ -63,8 +67,9 @@ For an instance published as a web management interface, skip the
 administrator; the unseal passphrase is never stored, so each restart is
 opened at `/console/unseal.html`).
 
-Sign in at <https://localhost:8443/console/> as `admin` to create tables
-and users. The seal, backups, the API and a throwaway trial instance:
+Sign in at <https://localhost:8443/console/> as `ops-chief` to create
+tables and users. Programs use an API key instead of a passphrase: create
+one in the console's API keys tab and send `Authorization: Bearer <token>`. The seal, backups, the API and a throwaway trial instance:
 [docs/USAGE.md](docs/USAGE.md).
 
 ## Use it as a library
@@ -90,7 +95,9 @@ rows, _ := d.FindBy(ctx, "users", "email", "ana@example.com") // search a sealed
 ```
 
 The complete program, with its errors handled, is
-[examples/minimal](examples/minimal/main.go) (run by the tests). Rotation,
+[examples/minimal](examples/minimal/main.go); one keyring per person, with
+rotations and access taken away, is [examples/users](examples/users/main.go)
+(both run by the tests). Rotation,
 re-encryption, backups and per-user keys: [docs/SDK.md](docs/SDK.md).
 
 ## Documentation

@@ -78,6 +78,7 @@ func New(o Options) http.Handler {
 	s.routeAdmin(mux)
 	s.routeSettings(mux)
 	s.routeDatabases(mux)
+	s.routeKeys(mux)
 	if o.WebConsole {
 		s.routeConsole(mux)
 	}

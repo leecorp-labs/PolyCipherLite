@@ -135,7 +135,11 @@ func (s *server) session(w http.ResponseWriter, r *http.Request, rt *state.Runti
 // authenticated returns the session of the request, or answers 401.
 func (s *server) authenticated(w http.ResponseWriter, r *http.Request, rt *state.Runtime) (*auth.Session, bool) {
 	if token, ok := bearer(r); ok {
-		if sess, ok := rt.Auth.Session(token); ok {
+		if auth.IsAPIKey(token) { // a program's API key (D47)
+			if sess, err := rt.Auth.KeySession(token, remoteIP(r)); err == nil {
+				return sess, true
+			}
+		} else if sess, ok := rt.Auth.Session(token); ok {
 			return sess, true
 		}
 	}

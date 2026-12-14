@@ -182,7 +182,7 @@ func (u *Users) KeysChanged(purposes []string) error {
 		var users []serverkeys.Grants
 		for _, in := range list {
 			g, err := u.grants(in.Name)
-			if err != nil || len(g.PublicKey) == 0 || !anyIn(serverkeys.DecryptPurposes(u.Ring, g), changed) {
+			if err != nil || !anyIn(serverkeys.DecryptPurposes(u.Ring, g), changed) {
 				continue // an unreadable grants file already refuses the login
 			}
 			users = append(users, g)
@@ -232,10 +232,8 @@ func (u *Users) grantCreator(user, table string) error {
 // envelope sealed for them. The envelope goes first: the grants never
 // promise keys the envelope lacks.
 func (u *Users) write(g serverkeys.Grants) error {
-	if len(g.PublicKey) > 0 {
-		if err := u.writeEnvelope(g); err != nil {
-			return err
-		}
+	if err := u.writeEnvelope(g); err != nil {
+		return err
 	}
 	data, err := serverkeys.SealGrants(u.GrantsKey, g)
 	if err != nil {
@@ -244,10 +242,17 @@ func (u *Users) write(g serverkeys.Grants) error {
 	return serverkeys.WriteGrants(u.Dir, g.User, data)
 }
 
+// writeEnvelope writes the envelope of g.User (once it has a public key)
+// and those of its API keys (D47).
 func (u *Users) writeEnvelope(g serverkeys.Grants) error {
-	ef, err := serverkeys.SealEnvelope(u.Ring, u.GrantsKey, g)
-	if err != nil {
-		return err
+	if len(g.PublicKey) > 0 {
+		ef, err := serverkeys.SealEnvelope(u.Ring, u.GrantsKey, g)
+		if err != nil {
+			return err
+		}
+		if err := serverkeys.WriteEnvelope(u.Dir, g.User, ef); err != nil {
+			return err
+		}
 	}
-	return serverkeys.WriteEnvelope(u.Dir, g.User, ef)
+	return u.writeKeyEnvelopes(g)
 }

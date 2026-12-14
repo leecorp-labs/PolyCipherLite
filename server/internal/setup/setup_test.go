@@ -36,7 +36,7 @@ func TestCreate(t *testing.T) {
 	if !i.Needed() {
 		t.Fatal("an empty instance needs setup")
 	}
-	if err := i.Create([]byte(unseal), []byte("admin"), []byte(adminP)); err != nil {
+	if err := i.Create([]byte(unseal), []byte("chief"), []byte(adminP)); err != nil {
 		t.Fatal(err)
 	}
 	if i.Needed() {
@@ -69,15 +69,15 @@ func checkServerKeyring(t *testing.T, i *setup.Instance) *keyring.Keyring {
 func checkAdmin(t *testing.T, i *setup.Instance, ring *keyring.Keyring) {
 	t.Helper()
 	pepper, _ := serverkeys.Pepper(ring)
-	kpath, _ := serverkeys.UserFile(i.UsersDir, "admin")
+	kpath, _ := serverkeys.UserFile(i.UsersDir, "chief")
 	user, _ := os.ReadFile(kpath)
 	if _, err := keyring.OpenWithPassphrase(user, []byte(adminP), keyring.WithPepper(pepper)); err != nil {
 		t.Fatalf("admin keyring: %v", err)
 	}
 	gkey, _ := serverkeys.GrantsKey(ring)
-	gpath, _ := serverkeys.GrantsFile(i.UsersDir, "admin")
+	gpath, _ := serverkeys.GrantsFile(i.UsersDir, "chief")
 	raw, _ := os.ReadFile(gpath)
-	g, err := serverkeys.OpenGrants(gkey, "admin", raw)
+	g, err := serverkeys.OpenGrants(gkey, "chief", raw)
 	if err != nil || !g.Admin || !g.SQL || !g.QueryAdmin || !g.CreateTables || len(g.PublicKey) == 0 {
 		t.Fatalf("grants %+v %v", g, err)
 	}
@@ -89,7 +89,7 @@ func TestCreateOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
 	for n := range errs {
-		wg.Go(func() { errs[n] = i.Create([]byte(unseal), []byte("admin"), []byte(adminP)) })
+		wg.Go(func() { errs[n] = i.Create([]byte(unseal), []byte("chief"), []byte(adminP)) })
 	}
 	wg.Wait()
 	ok := 0
@@ -106,16 +106,18 @@ func TestCreateOnce(t *testing.T) {
 	}
 }
 
-// TestCreateRefusals: weak passphrases and bad names change nothing.
+// TestCreateRefusals: weak passphrases, bad names and the obvious name
+// "admin" (D46) change nothing.
 func TestCreateRefusals(t *testing.T) {
 	i := newInstance(t)
 	for name, try := range map[string][3]string{
-		"short unseal": {"short", "admin", adminP},
-		"short admin":  {unseal, "admin", "short"},
+		"short unseal": {"short", "chief", adminP},
+		"short admin":  {unseal, "chief", "short"},
+		"obvious name": {unseal, "admin", adminP},
 		"bad name":     {unseal, "../root", adminP},
 	} {
 		err := i.Create([]byte(try[0]), []byte(try[1]), []byte(try[2]))
-		if !errors.Is(err, passrule.ErrTooShort) && !errors.Is(err, serverkeys.ErrUserName) {
+		if !errors.Is(err, passrule.ErrTooShort) && !errors.Is(err, serverkeys.ErrUserName) && !errors.Is(err, setup.ErrObviousAdmin) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if !i.Needed() {

@@ -178,6 +178,8 @@ stable and are cited in code comments as `ARCHITECTURE Dnn`.
 | [D42](docs/decisions/D42-settings-at-run-time-and-emergency-seal.md) | Settings at run time and the emergency seal | 28 |
 | [D43](docs/decisions/D43-databases-created-at-run-time.md) | Databases created at run time | 28 |
 | [D44](docs/decisions/D44-links-between-tables.md) | Links between tables | 28 |
+| [D46](docs/decisions/D46-extraction-for-recovery.md) | Extraction for recovery and analysis | 28 |
+| [D47](docs/decisions/D47-api-keys.md) | API keys | 28 |
 
 ## Threat model
 

@@ -9,32 +9,12 @@ see the ROADMAP), and P5 and P7 are non-goals.
 
 | Proposal | State |
 |---|---|
-| [P13. Offline decryption of sealed values](#p13-offline-decryption-of-sealed-values) | in analysis, risky |
 | [P14. Performance after the load test](#p14-performance-after-the-load-test) | future (the load test is stage 19) |
 | [P15. Cipher profiles per database](#p15-cipher-profiles-per-database) | future |
 | [P16. Own SQLite build, as a separate project](#p16-own-sqlite-build-as-a-separate-project) | future |
 | [P18. Split unseal passphrase](#p18-split-unseal-passphrase) | idea |
 | [P19. Pluggable authentication](#p19-pluggable-authentication) | idea |
 | [P22. Drop a whole purpose from a keyring](#p22-drop-a-whole-purpose-from-a-keyring) | idea |
-
-## P13. Offline decryption of sealed values
-
-Raised 2026-12-03 by the recovery scenarios ([THREAT-MODEL](THREAT-MODEL.md),
-"Who recovers what"): `pclite` opens the file layer, but no command decrypts
-sealed column values, so recovering them in a disaster needs the server
-running or code using the library. Idea: `pclite dump --policy`, which, with
-the server keyring and the policy, writes a plaintext copy of every value,
-with the two warnings and an insecure audit record, refused while the seal
-is enabled.
-
-Concern: it is dangerous. A ready-made offline decryption tool makes offline
-attacks easier: whoever copies the keyring file and the database can guess
-the passphrase on their own machine and get every value in clear at once,
-with no server limits, delays or audit in the way. Guessing offline is
-possible today with the library; the tool would make it effortless. Open
-points: whether to build it at all; if so, how to keep guessing costly
-(Argon2id cost, a split key, a hardware factor) and how to tie it to a
-declared, audited recovery. Not to be built until decided.
 
 ## P14. Performance after the load test
 
@@ -110,7 +90,7 @@ the largest cost. Next, each measured against the same baseline:
   with no forced truncate on the server (`forced` 0): not explained yet;
   the TCP retransmissions of the test host's network are the first
   suspect (hypothesis, not measured).
-- Monitoring: no metrics endpoint yet; planned as stage 30 of the
+- Monitoring: no metrics endpoint yet; planned as stage 31 of the
   [ROADMAP](ROADMAP.md) (Prometheus metrics and pprof profiles).
 
 ## P15. Cipher profiles per database

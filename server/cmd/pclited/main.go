@@ -54,6 +54,14 @@ func run() int {
 		return fail("log.config", err)
 	}
 	tempDirNextTo(cfg.DBPath)
+	if len(os.Args) > 1 && os.Args[1] == "extract" {
+		return extractCmd(cfg, msg, os.Args[2:])
+	}
+	return serveInstance(cfg, texts, msg, fail)
+}
+
+// serveInstance runs the server until a signal stops it.
+func serveInstance(cfg config.Config, texts locales.Set, msg translator, fail func(string, error) int) int {
 	auditW, err := openAudit(cfg.AuditFile)
 	if err != nil {
 		return fail("log.audit", err)
@@ -139,24 +147,32 @@ func openFromFile(ctx context.Context, g *gate.Gate, sealed bool) error {
 	return err
 }
 
+// instanceConfig is the instance part of the configuration; a nil
+// passphrase opens from the passphrase file.
+func instanceConfig(cfg config.Config, passphrase []byte) (instance.Config, error) {
+	ic := instance.Config{
+		KeyringFile: cfg.KeyringFile, Passphrase: passphrase,
+		DBPath: cfg.DBPath, DBPurpose: cfg.DBPurpose, AnchorFile: cfg.AnchorFile,
+		ContinuousAnchorFile: cfg.ContinuousAnchorFile,
+		PolicyFile:           cfg.PolicyFile,
+		Settings:             settings.Defaults(cfg),
+		MainName:             cfg.DBName,
+	}
+	if passphrase == nil {
+		ic.PassphraseFile = cfg.PassphraseFile
+	}
+	var err error
+	ic.Databases, err = instance.LoadDatabases(cfg.DatabasesFile)
+	return ic, err
+}
+
 // opener opens the instance and its logins: from the passphrase file when
 // none is given (start without the seal), or from the passphrase typed at
 // the gate. In sealed mode a typed opening makes the seal permanent.
 func opener(cfg config.Config, log *audit.Log, sealed *atomic.Bool) gate.Opener {
 	return func(ctx context.Context, passphrase []byte) (*state.Runtime, error) {
-		ic := instance.Config{
-			KeyringFile: cfg.KeyringFile, Passphrase: passphrase,
-			DBPath: cfg.DBPath, DBPurpose: cfg.DBPurpose, AnchorFile: cfg.AnchorFile,
-			ContinuousAnchorFile: cfg.ContinuousAnchorFile,
-			PolicyFile:           cfg.PolicyFile,
-			Settings:             settings.Defaults(cfg),
-		}
-		if passphrase == nil {
-			ic.PassphraseFile = cfg.PassphraseFile
-		}
-		ic.MainName = cfg.DBName
-		var err error
-		if ic.Databases, err = instance.LoadDatabases(cfg.DatabasesFile); err != nil {
+		ic, err := instanceConfig(cfg, passphrase)
+		if err != nil {
 			return nil, err
 		}
 		inst, err := instance.Open(ctx, ic, log)

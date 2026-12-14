@@ -407,6 +407,43 @@ parameter. The SQL goes in the JSON body as it is: no encoding is needed.
 Refused: anything but one read-only statement, tables outside the policy,
 `?` parameters, values that do not match the parameters exactly.
 
+### API keys for programs
+
+A program calls the API with an API key instead of a passphrase
+([D47](decisions/D47-api-keys.md)). Each user creates their own, in the
+console's API keys tab or with the API, and the key has exactly that
+user's grants. The token is shown once:
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer $SESSION" https://localhost:8443/v1/api-keys \
+  -d '{"name": "report job", "expires_days": 90}'          # {"key": {...}, "token": "pclk_..."}
+curl --cacert ca.crt -H "Authorization: Bearer pclk_..." https://localhost:8443/v1/tables/patients/rows/p1
+curl --cacert ca.crt -H "Authorization: Bearer $SESSION" -X DELETE https://localhost:8443/v1/api-keys/<id>
+```
+
+`GET /v1/api-keys` lists the caller's keys (administrators add `?user=` or
+`?all=1`). A revoked or expired key, or one whose owner is blocked or
+revoked, answers 401.
+
+### Extract every value (recovery and analysis)
+
+`pclited extract` writes every value of every database in clear, to a new or
+empty folder ([D46](decisions/D46-extraction-for-recovery.md)). It needs
+three values: the server keyring passphrase (the unseal passphrase of a web
+setup) and the name and passphrase of an administrator, whose name may not
+be `admin`. Stop the server first:
+
+```sh
+docker compose stop pclited
+docker compose run --rm pclited extract --out /data/extract --insecure-plaintext
+docker compose cp pclited:/data/extract ./extract   # then delete /data/extract
+```
+
+Each table goes to `<database>/<table>.jsonl`, one row per line; values that
+would not open are named in `_unreadable`; `manifest.json` counts rows per
+table. Every attempt is audited as insecure. For automation, send the three
+values one per line with `--passphrase-fd 0` (`docker compose run --rm -T`).
+
 ## The command-line tool `pclite`
 
 Runs from the final image (no shell inside; files in the `/data` volume):
