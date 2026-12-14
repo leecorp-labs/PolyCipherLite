@@ -11,8 +11,10 @@ lock; and writers take the lock in no order.
 
 - **Library.** `aeadvfs.StartCheckpointer` runs checkpoints on its own
   connection, in the background: a passive checkpoint every `Every`; above
-  `SoftLimit` bytes of WAL, a truncate checkpoint that waits for nobody
-  (it succeeds when no reader holds the WAL); above `HardLimit`, writers
+  `SoftLimit` bytes of WAL, a truncate checkpoint that waits for nobody,
+  run only once the passive checkpoint copied every frame (it then just
+  resets the WAL; with frames left it would copy them holding the write
+  lock, and a writer could wait past its busy timeout); above `HardLimit`, writers
   are held (`Writers.Hold`) and the WAL is truncated, waiting up to 5 s for
   readers. The database's own checkpoint is turned off with
   `aeadvfs.NoAutoCheckpoint`. `policy.WriteQueue` serves the writes of one

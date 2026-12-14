@@ -6,6 +6,24 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
+### Fixed
+
+- A read during a key rotation could fail as an integrity error: a session
+  that had already received the new key wrote with it while another one
+  still lacked it, or a re-encryption batch wrote with it before delivery.
+  The keys now reach every session in one pass, and rotations wait for the
+  batch in progress.
+- The soft WAL limit could make a writer fail with "database is locked":
+  its truncate copied leftover frames holding the write lock. It now runs
+  only when the passive checkpoint left nothing to copy.
+
+### Changed
+
+- The administration part of the usage guide moved to its own file,
+  [docs/ADMIN.md](docs/ADMIN.md).
+
 ## [0.1.0] - 2026-12-14
 
 First version: stages 0 to 28 of the [ROADMAP](ROADMAP.md); each links to
@@ -142,5 +160,6 @@ parties yet.
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.
 
-[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/leecorp-labs/PolyCipherLite/releases/tag/v0.1.0

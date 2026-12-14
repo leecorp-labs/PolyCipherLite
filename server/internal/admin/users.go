@@ -186,8 +186,10 @@ func (u *Users) KeysChanged(purposes []string) error {
 				continue // an unreadable grants file already refuses the login
 			}
 			users = append(users, g)
-			errs = append(errs, u.Auth.Refresh(g.User, g, u.Ring))
 		}
+		// Every session of every user in one pass, before anyone can write
+		// with the new key: a reader never meets a value under a key it lacks.
+		errs = append(errs, u.Auth.RefreshAll(users, u.Ring))
 		for _, g := range users {
 			errs = append(errs, u.writeEnvelope(g))
 		}

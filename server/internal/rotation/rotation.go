@@ -68,6 +68,10 @@ type Service struct {
 	progress    map[string]position // by "<db>.<table>"
 
 	running sync.Mutex // one re-encryption at a time
+	// keys keeps a rotation and the delivery of its keys between two
+	// re-encryption batches: a batch never writes with a key the sessions
+	// do not hold yet (a reader would take it for tampering).
+	keys sync.RWMutex
 }
 
 // position is how far re-encryption went in a table.
@@ -79,11 +83,13 @@ type position struct {
 
 // Table rotates the keys of one table and delivers them. by is who asked.
 func (s *Service) Table(ctx context.Context, db, table, by string) error {
+	s.keys.Lock()
 	r, err := s.Tables.RotateTable(ctx, db, table, by)
 	if err == nil {
 		s.restart(r.Database + "." + r.Table)
 		err = s.Deliver(r.Purposes)
 	}
+	s.keys.Unlock()
 	s.log(audit.Record{Event: "keys.rotate", User: by, Detail: db + "." + table}, err)
 	return err
 }
@@ -162,7 +168,9 @@ func (s *Service) run(ctx context.Context, db, table string, deadline time.Time)
 	key := db + "." + table
 	pos := s.position(key)
 	for {
+		s.keys.RLock()
 		b, err := d.ReencryptBatch(ctx, table, pos.next, max(s.current().Batch, 1))
+		s.keys.RUnlock()
 		out.Values += b.Values
 		if err != nil {
 			return out, err

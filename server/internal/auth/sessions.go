@@ -150,6 +150,33 @@ func (s *sessions) refresh(user string, g serverkeys.Grants, src *keyring.Keyrin
 	return nil
 }
 
+// refresh is what refreshAll gives the sessions of one user.
+type refresh struct {
+	grants   serverkeys.Grants
+	keys     *keyring.Keyring
+	purposes []string
+}
+
+// refreshAll gives the sessions of every user in updates their grants and
+// keys while holding the lock once.
+func (s *sessions) refreshAll(updates map[string]refresh) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, sess := range s.byID {
+		up, ok := updates[sess.User]
+		if !ok {
+			continue
+		}
+		if err := sess.Keyring.Merge(up.keys, up.purposes); err != nil {
+			return err
+		}
+		next := *sess // requests in flight keep the old grants
+		next.Grants = up.grants
+		s.byID[id] = &next
+	}
+	return nil
+}
+
 // sweep ends every expired session and returns them.
 func (s *sessions) sweep(now time.Time) []*Session {
 	s.mu.Lock()

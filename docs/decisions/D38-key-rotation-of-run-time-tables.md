@@ -21,7 +21,11 @@ values under several keys live side by side.
   table is older than `PCLITE_KEY_ROTATION` (off by default).
 - **Nothing is re-encrypted before the new keys reach the users**; a failed
   delivery is tried again, and pclited delivers every stored key when it
-  opens, in case it stopped right after a rotation.
+  opens, in case it stopped right after a rotation. A rotation and its
+  delivery happen between two re-encryption batches, and the delivery gives
+  every live session of every user the new keys in one pass, with no disk
+  write in between: no session writes with the new key while another one
+  still lacks it (a reader would take such a value for tampering).
 - Changes of grants, envelopes and keys exclude each other and logins, so
   a delivery never brings back a grant just revoked.
 

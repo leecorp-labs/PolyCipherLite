@@ -142,7 +142,11 @@ func (c *Checkpointer) round(ctx context.Context) {
 	switch {
 	case s.HardLimit > 0 && size > s.HardLimit:
 		c.truncate(ctx, true)
-	case s.SoftLimit > 0 && size > s.SoftLimit:
+	case s.SoftLimit > 0 && size > s.SoftLimit && err == nil && logFrames == done:
+		// Only once the passive checkpoint copied every frame: then TRUNCATE
+		// just resets the WAL. With frames left it would copy them holding
+		// the write lock, and a writer waiting longer than its busy_timeout
+		// would fail with "database is locked".
 		c.truncate(ctx, false)
 	}
 }

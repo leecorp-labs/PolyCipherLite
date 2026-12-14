@@ -4,7 +4,7 @@ Layered encryption for SQLite in pure Go (no CGO): the database file, each
 table and each column, with keys per user, integrity checks and rollback
 detection.
 
-> **Status:** `v0.1.0`, still in testing but stable for writing: it passed a
+> **Status:** `v0.1.1`, still in testing but stable for writing: it passed a
 > large test battery, with a million rows re-encrypted under live traffic and
 > the process killed and the files damaged mid-write, every value checked
 > afterwards. Not reviewed by third parties yet. Keep backups (`pclite backup`)
@@ -103,6 +103,7 @@ re-encryption, backups and per-user keys: [docs/SDK.md](docs/SDK.md).
 ## Documentation
 
 - [docs/USAGE.md](docs/USAGE.md): server and command-line tool
+- [docs/ADMIN.md](docs/ADMIN.md): administering a running instance (users, keys, settings, recovery)
 - [docs/SDK.md](docs/SDK.md): the Go library
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, keys, flows and boundaries
 - [docs/decisions/](docs/decisions/): one file per design decision, with its reasons and limits

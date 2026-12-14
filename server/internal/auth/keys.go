@@ -137,6 +137,32 @@ func (s *Service) ChangeAccess(fn func() error) error {
 	return fn()
 }
 
+// RefreshAll gives the sessions of every user in users their grants and
+// the keys of purposes in src they lack, in a single pass under one lock,
+// with no disk write in between (D38): after a rotation, no session may
+// write with the new key while another one still lacks it.
+func (s *Service) RefreshAll(users []serverkeys.Grants, src *keyring.Keyring) error {
+	updates := make(map[string]refresh, len(users))
+	defer func() {
+		for _, up := range updates {
+			up.keys.Wipe()
+		}
+	}()
+	for _, g := range users {
+		purposes := serverkeys.DecryptPurposes(src, g)
+		keys, err := src.Share(purposes)
+		if err != nil {
+			return err
+		}
+		updates[g.User] = refresh{grants: g, keys: keys, purposes: purposes}
+	}
+	err := s.sessions.refreshAll(updates)
+	for user := range updates {
+		s.write(audit.Record{Event: "auth.sessions_refreshed", User: user, Error: errText(err)})
+	}
+	return err
+}
+
 // Refresh gives the live sessions of user new grants and the keys of src
 // that the grants let the user decrypt (D37), for example after the user
 // created a table or after a key rotation (D38).
