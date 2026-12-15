@@ -6,6 +6,36 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Monitoring tab in the web console (administrators, `GET /v1/status`):
+  CPU, memory, disk, open files, sessions, requests and errors, sign-ins
+  and refusals, the most used routes with their times, and each database's
+  size and WAL, refreshed every 5 seconds. The Prometheus text also shows
+  the process CPU time, resident memory and open files.
+- Studies to reuse, with their commands and numbers
+  ([docs/studies/](docs/studies/)): SQLite writes and the WAL, and
+  PolyCipherLite under load, crashes and damage.
+
+### Fixed
+
+- The soft WAL limit could still make a writer fail with "database is
+  locked" (found by the writers study, 3 runs of 3 on plain SQLite): a
+  truncation holds SQLite's write lock while it syncs the file, seconds on
+  a busy disk. When set, the soft limit now starts the WAL over (RESTART)
+  in the writers' turn of the queue, counting the WAL in use, not the
+  file: writers wait instead of failing.
+
+### Changed
+
+- With the soft WAL limit (64 MB by default), writes now pause for the
+  restart instead of failing: seconds on a busy disk, a few times under
+  full load. Turning it off (`PCLITE_WAL_SOFT_LIMIT=0`) avoids the pauses,
+  but a large WAL made writes fail under re-encryption on a slow machine
+  in our tests ([docs/studies/sqlite-wal-writes.md](docs/studies/sqlite-wal-writes.md)).
+- The GitHub workflow runs only on version tags; `main` is checked locally
+  before each tag.
+
 ## [0.2.0] - 2026-12-14
 
 Stages 29 and 31 of the [ROADMAP](ROADMAP.md): groups of grants, users by

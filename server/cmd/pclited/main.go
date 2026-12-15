@@ -97,11 +97,11 @@ func serveInstance(cfg config.Config, texts locales.Set, msg translator, fail fu
 	}
 	go sweep(g)
 
-	if cfg.MetricsAddr != "" {
-		opts.Metrics = metrics.New()
-		log.Observe(opts.Metrics.Audit)
-		metricsServer{addr: cfg.MetricsAddr, pprof: cfg.Pprof, reg: opts.Metrics, gate: g, tls: tlsCfg, log: log}.start(ctx)
-	}
+	// The counters always run in memory (the console's Monitoring tab); the
+	// Prometheus listener only with PCLITE_METRICS_ADDR (D49).
+	opts.Metrics, opts.DataDir = metrics.New(), filepath.Dir(cfg.DBPath)
+	log.Observe(opts.Metrics.Audit)
+	metricsServer{addr: cfg.MetricsAddr, pprof: cfg.Pprof, reg: opts.Metrics, gate: g, tls: tlsCfg, log: log}.start(ctx)
 	srv := httpServer(cfg.Addr, api.New(opts), tlsCfg)
 	_, _ = fmt.Fprintln(os.Stderr, listening(cfg, msg))
 	log.Write(audit.Record{Event: "server.start", Detail: cfg.Addr})

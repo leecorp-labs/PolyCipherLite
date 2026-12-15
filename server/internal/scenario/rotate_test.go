@@ -130,7 +130,7 @@ func (s *site) readAndWrite(ctx context.Context, t *testing.T, token string, w i
 			continue
 		}
 		if code, out := s.call(t, "PATCH", path, token, fmt.Sprintf(`{"diagnosis":"d%d"}`, versions[i]+1)); code != 204 {
-			t.Errorf("write during rotation: %d %v", code, out)
+			t.Errorf("write during rotation: %d %v (audit: %s)", code, out, s.lastAuditError())
 			return
 		}
 		versions[i]++

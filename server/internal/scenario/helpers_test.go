@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/auth"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/gate"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/instance"
+	"github.com/leecorp-labs/PolyCipherLite/server/internal/metrics"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/rotation"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/settings"
 	"github.com/leecorp-labs/PolyCipherLite/server/internal/state"
@@ -46,6 +48,7 @@ type site struct {
 	h                                         http.Handler
 	close                                     func()
 	log                                       bytes.Buffer
+	logMu                                     sync.Mutex        // guards log for lastAuditError
 	rotation                                  rotation.Settings // zero = manual
 }
 
@@ -84,7 +87,7 @@ func write(t *testing.T, path string, data []byte) {
 // start opens the instance and serves the API, as pclited does.
 func (s *site) start(t *testing.T) error {
 	t.Helper()
-	log := audit.New(&s.log)
+	log := audit.New(logWriter{s})
 	inst, err := instance.Open(context.Background(), s.cfg, log)
 	if err != nil {
 		return err
@@ -115,7 +118,9 @@ func (s *site) start(t *testing.T) error {
 		stop()
 		return err
 	}
-	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: g.Current, Gate: g})
+	reg := metrics.New()
+	log.Observe(reg.Audit)
+	s.h = api.New(api.Options{Texts: texts, Lang: "en", Audit: log, LoginPlaintext: true, Current: g.Current, Gate: g, Metrics: reg, DataDir: s.dir})
 	s.close = func() { stop(); <-stopped; logins.Close(); _ = inst.Close() }
 	t.Cleanup(s.close)
 	return nil
@@ -233,4 +238,27 @@ func (s *site) must(t *testing.T, pass []string, args ...string) string {
 		t.Fatalf("pclite %v: %s", args, out)
 	}
 	return out
+}
+
+// lastAuditError returns the last audit record with an error, to tell why
+// a request failed (read once the failure is seen).
+func (s *site) lastAuditError() string {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	lines := strings.Split(s.log.String(), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.Contains(lines[i], `"error":`) {
+			return lines[i]
+		}
+	}
+	return "none"
+}
+
+// logWriter writes the audit log into s.log under s.logMu.
+type logWriter struct{ s *site }
+
+func (w logWriter) Write(p []byte) (int, error) {
+	w.s.logMu.Lock()
+	defer w.s.logMu.Unlock()
+	return w.s.log.Write(p)
 }

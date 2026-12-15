@@ -1,14 +1,12 @@
 # Checks and builds through the same Docker Compose services used locally
-# (README, Development). Nothing is published: the binaries and images are
-# kept as artifacts of the run.
+# (README, Development), only when a version tag is pushed: main is checked
+# locally before each tag. Nothing is published: the binaries and images
+# are kept as artifacts of the run.
 name: ci
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,7 +34,6 @@ jobs:
 
   artifacts:
     needs: checks
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

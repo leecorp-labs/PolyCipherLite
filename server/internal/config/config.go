@@ -81,7 +81,7 @@ type Config struct {
 // Writes configures checkpoints and the queue of writers (D41).
 type Writes struct {
 	Checkpoint  time.Duration // PCLITE_WAL_CHECKPOINT, default 1s: between background checkpoints
-	SoftLimitMB int64         // PCLITE_WAL_SOFT_LIMIT, default 64MB: above it, truncate the WAL when free (0 = off)
+	SoftLimitMB int64         // PCLITE_WAL_SOFT_LIMIT, default 64MB: WAL in use above it starts over, in the writers' turn (0 = off)
 	HardLimitMB int64         // PCLITE_WAL_HARD_LIMIT, default 1GB: above it, pause writers and truncate (0 = off)
 	Queue       bool          // PCLITE_WRITE_QUEUE, default on: writes of a database wait their turn
 }

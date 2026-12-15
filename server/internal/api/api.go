@@ -43,6 +43,9 @@ type Options struct {
 	// Metrics counts and times every request by route pattern (D49); nil =
 	// no metrics.
 	Metrics *metrics.Registry
+	// DataDir is the folder of the databases, for the free disk space shown
+	// by GET /v1/status.
+	DataDir string
 }
 
 type server struct {
@@ -84,6 +87,7 @@ func New(o Options) http.Handler {
 	s.routeDatabases(mux)
 	s.routeKeys(mux)
 	s.routeRoles(mux)
+	s.routeStatus(mux)
 	if o.WebConsole {
 		s.routeConsole(mux)
 	}

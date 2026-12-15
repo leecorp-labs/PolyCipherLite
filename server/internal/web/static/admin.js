@@ -11,6 +11,7 @@ import { initTables, showTablesPane } from "./tables.js";
 import { initKeys, loadKeys as loadAPIKeys } from "./keys.js";
 import { initGrants, loadDatabases, buildGrid, readGrid, fillGrid, clearGrid, summary } from "./grants.js";
 import { initGroups, showGroups } from "./groups.js";
+import { initMonitor, startMonitor, stopMonitor } from "./monitor.js";
 
 let ctx; // { api, t, say, handle, dbPath, refresh }
 const $ = (id) => document.getElementById(id);
@@ -202,9 +203,11 @@ export function initAdmin(context) {
   initKeys(context);
   initGrants(context);
   initGroups(context, () => loadUsers(), rotatedText);
+  initMonitor(context);
 }
 
 export async function show(tab) {
+  if (tab === "monitor") await startMonitor(); else stopMonitor();
   if (tab === "tables") await showTablesPane();
   if (tab === "users") { resetUserForm(); await loadUsers(); }
   if (tab === "settings") await loadSettings();

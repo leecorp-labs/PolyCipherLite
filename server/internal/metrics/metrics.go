@@ -195,7 +195,11 @@ func (g *Registry) histogramText() string {
 func runtimeSamples(started time.Time) []Sample {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
+	p := ReadProcess()
 	return []Sample{
+		{Name: "process_cpu_seconds_total", Help: "CPU time used by pclited (user and system).", Type: "counter", Value: p.CPUSeconds},
+		{Name: "process_resident_memory_bytes", Help: "Resident memory of pclited.", Type: "gauge", Value: float64(p.RSSBytes)},
+		{Name: "process_open_fds", Help: "Open files of pclited.", Type: "gauge", Value: float64(p.OpenFiles)},
 		{Name: "go_goroutines", Help: "Goroutines.", Type: "gauge", Value: float64(runtime.NumGoroutine())},
 		{Name: "go_memstats_heap_alloc_bytes", Help: "Heap bytes in use.", Type: "gauge", Value: float64(m.HeapAlloc)},
 		{Name: "go_memstats_sys_bytes", Help: "Bytes obtained from the system.", Type: "gauge", Value: float64(m.Sys)},

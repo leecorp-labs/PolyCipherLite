@@ -119,6 +119,7 @@ type SettingsChange struct {
 // WALStat tells how the WAL of one database keeps up.
 type WALStat struct {
 	Database    string `json:"database"`
+	FileBytes   int64  `json:"file_bytes"` // the database file itself
 	WALBytes    int64  `json:"wal_bytes"`
 	LagFrames   int64  `json:"lag_frames"`
 	Checkpoints int64  `json:"checkpoints"`

@@ -90,6 +90,7 @@ func checkDatabases(c Config) error {
 // database is one open database.
 type database struct {
 	name   string
+	path   string // the database file
 	db     *sql.DB
 	readDB *sql.DB // query_only pool for the SQL console
 	policy policy.Policy
@@ -117,7 +118,7 @@ func (d *database) open(ring *keyring.Keyring, c DatabaseConfig, namespaced bool
 // policy namespace to the database name.
 func (i *Instance) openDatabase(ctx context.Context, c DatabaseConfig, namespaced bool, log *audit.Log) (d *database, err error) {
 	ring := i.ring
-	d = &database{name: c.Name}
+	d = &database{name: c.Name, path: c.Path}
 	defer func() {
 		if err != nil {
 			_ = d.close()

@@ -100,7 +100,12 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; white-space:
 .source { font-style: italic; }
 .danger-zone { border-color: var(--warn); }
 .danger-zone h2 { color: var(--warn); }
-#pane-settings, #pane-tables, #pane-keys, #pane-users { gap: 16px; }
+#pane-settings, #pane-tables, #pane-keys, #pane-users, #pane-monitor { gap: 16px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.stat-label { font-size: 12px; color: var(--muted); }
+.stat-value { font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat-note { font-size: 12px; color: var(--muted); }
 .block h3 { font-size: 13px; margin: 6px 0 0; }
 .grants { display: grid; gap: 8px; }
 .db-grants { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }

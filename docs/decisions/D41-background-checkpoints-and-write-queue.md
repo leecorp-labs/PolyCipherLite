@@ -11,12 +11,15 @@ lock; and writers take the lock in no order.
 
 - **Library.** `aeadvfs.StartCheckpointer` runs checkpoints on its own
   connection, in the background: a passive checkpoint every `Every`; above
-  `SoftLimit` bytes of WAL, a truncate checkpoint that waits for nobody,
-  run only once the passive checkpoint copied every frame (it then just
-  resets the WAL; with frames left it would copy them holding the write
-  lock, and a writer could wait past its busy timeout); above `HardLimit`, writers
-  are held (`Writers.Hold`) and the WAL is truncated, waiting up to 5 s for
-  readers. The database's own checkpoint is turned off with
+  `SoftLimit` bytes of WAL in use (frames since its last restart), once
+  every frame is copied, a RESTART checkpoint that never waits for readers:
+  the WAL is written again from its start and its file stops growing;
+  above `HardLimit` bytes of WAL file, a TRUNCATE checkpoint that waits up
+  to 5 s for readers and cuts the file to zero. Both run in the writers'
+  turn (`Writers.Hold`): a restart or truncation syncs the file while it
+  holds SQLite's write lock, seconds on a busy disk, and a writer waiting
+  for that lock outside the queue would give up after its busy timeout
+  ("database is locked"); in the queue it waits. The database's own checkpoint is turned off with
   `aeadvfs.NoAutoCheckpoint`. `policy.WriteQueue` serves the writes of one
   database in turn (`policy.WithWriteQueue`); off, a write runs at once.
   `Set` changes both while they run; `Stats` gives the WAL size, frames not
@@ -43,7 +46,18 @@ readers allow. Through the API (10,000 rows, 8 clients), writes went from
 p99 10 to 18 ms with waits up to 1.3 s to p99 near 2.6 to 3.7 ms
 (PROPOSALS P14).
 
-Limits: the hard limit makes writers wait (up to 5 s) rather than let the
-WAL grow; with readers that never pause, the WAL may still pass the soft
+Revised 2026-12-15 ([the SQLite study](../studies/sqlite-wal-writes.md)):
+the soft limit first truncated without holding the writers, and a writer
+could fail after 5 s with "database is locked" (3 runs of 3 in plain
+SQLite). Holding the writers and restarting instead of truncating removed
+the failures, but each restart held them 3.5 to 13 s on the test disk (it
+syncs the file under the write lock), a few times every 30 s of full
+load. Without a soft limit the worst write waited 9 to 215 ms in the
+writers study, but the server's automatic re-encryption test, slowed by
+the race detector, then failed a write with "database is locked" (1 run
+of 2; 2 of 2 passed with the soft limit). So the soft limit stays on at
+64 MB, restarting in the writers' turn: pauses rather than failures.
+
+Limits: the limits make writers wait rather than let the WAL grow; with readers that never pause, the WAL may still pass the soft
 limit between rounds. The queue is per process: another program writing
 the same file is not queued.

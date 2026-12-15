@@ -192,8 +192,13 @@ func TestWritesSettings(t *testing.T) {
 	if want := (config.Writes{Checkpoint: 250 * time.Millisecond, HardLimitMB: 2048}); err != nil || c.Writes != want {
 		t.Fatalf("custom: %+v %v", c.Writes, err)
 	}
+	below := required()
+	below["PCLITE_WAL_SOFT_LIMIT"], below["PCLITE_WAL_HARD_LIMIT"] = "64MB", "10MB"
+	if _, err := config.FromEnv(env(below)); !errors.Is(err, config.ErrInvalid) {
+		t.Errorf("hard limit below the soft one accepted: %v", err)
+	}
 	for k, v := range map[string]string{"PCLITE_WAL_CHECKPOINT": "1ms", "PCLITE_WAL_SOFT_LIMIT": "-1MB",
-		"PCLITE_WAL_HARD_LIMIT": "10MB", "PCLITE_WRITE_QUEUE": "yes"} {
+		"PCLITE_WRITE_QUEUE": "yes"} {
 		bad := required()
 		bad[k] = v
 		if _, err := config.FromEnv(env(bad)); !errors.Is(err, config.ErrInvalid) {

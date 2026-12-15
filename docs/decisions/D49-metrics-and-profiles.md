@@ -30,6 +30,16 @@ profiles, without showing what it holds.
     `pclite_wal_forced_total` (D41);
   - `go_goroutines`, `go_memstats_heap_alloc_bytes`, `go_memstats_sys_bytes`,
     `go_gc_cycles_total`, `pclite_uptime_seconds`.
+- **In the console too.** The counters always run in memory, listener or
+  not. Administrators see them in the Monitoring tab (`GET /v1/status`):
+  CPU (from the process CPU time between two readings), resident memory,
+  Go heap, open files, the databases' size on disk and the free space of
+  their folder, sessions, requests per second, 4xx and 5xx, sign-ins and
+  refusals, strikes, blocks, re-encryption, the most used routes with their
+  mean and 95th-percentile time, and each database's file and WAL. Read
+  every 5 seconds while the tab is open. The Prometheus text also has
+  `process_cpu_seconds_total`, `process_resident_memory_bytes` and
+  `process_open_fds`.
 - **No third-party library.** The Prometheus text format is written by the
   server itself (`server/internal/metrics`).
 

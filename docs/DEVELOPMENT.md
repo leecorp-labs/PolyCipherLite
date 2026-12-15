@@ -22,17 +22,18 @@ are in the `tools` profile.
 | `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build tidy` | Runs `go mod tidy` and writes `go.mod`/`go.sum` back |
 | `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build fmt` | Formats the Go sources in place (`gofmt -w`) |
 | `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose run --rm --build dist` | Writes `pclite` and `pclited` for Linux amd64 and arm64, with `SHA256SUMS`, to `./dist` |
-| `docker compose run --rm --build rekeytest pcl-rekey writers` | Writers study: why some writes wait long (queue, background checkpoints) |
+| `docker compose run --rm --build rekeytest pcl-rekey writers` | Writers study ([docs/studies/sqlite-wal-writes.md](studies/sqlite-wal-writes.md)): every scenario, 30 s each; `-e "REKEY_SCENARIO=<name>"` repeats one |
 | `docker compose run --rm rekeytest pcl-rekey filekey` | File key study: rekey time by size, traffic meanwhile, a kill half way (`REKEY_FILE_ROWS`) |
 | `docker compose build pclite` | Builds the final image (command-line tool) |
 | `docker compose build pclited` | Builds the API server image |
 | `FUZZTIME=5m docker compose run --rm --build fuzz` | Runs every fuzz target (default 30s each) |
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same services: build,
-tests, lint, vulnerabilities and the web console check on every push and
-pull request; on a `v*` tag or when started by hand it also keeps the
-binaries and the two images (`images.tar.gz`) as artifacts of the run.
-Nothing is published.
+GitHub Actions (`.github/workflows/ci.yml`) runs only when a `v*` tag is
+pushed: the same services (build, tests, lint, vulnerabilities and the web
+console check), then it keeps the binaries and the two images
+(`images.tar.gz`) as artifacts of the run. Pushes to `main` and pull
+requests run nothing there: run the services above locally before pushing,
+and the full set before each tag. Nothing is published.
 
 Use `--build`: the images copy the source code, so without it they test stale code.
 Verbose spike results: `docker compose run --rm --build test go test -v ./internal/filespike`.

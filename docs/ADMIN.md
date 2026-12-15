@@ -111,8 +111,8 @@ curl --cacert ca.crt -H "Authorization: Bearer $ADMIN" -X PUT https://localhost:
 | Setting | Default | Meaning |
 |---|---|---|
 | `PCLITE_WAL_CHECKPOINT` | `1s` | time between background checkpoints (10ms to 1m) |
-| `PCLITE_WAL_SOFT_LIMIT` | `64MB` | above it, the WAL is truncated when no reader holds it; `0` = off |
-| `PCLITE_WAL_HARD_LIMIT` | `1GB` | above it, writes pause (up to 5 s) until the WAL is truncated; `0` = off |
+| `PCLITE_WAL_SOFT_LIMIT` | `64MB` | WAL in use above it: it starts over, reusing its file, once readers let it; writes wait their turn meanwhile, seconds on a busy disk ([study](studies/sqlite-wal-writes.md)); `0` = off |
+| `PCLITE_WAL_HARD_LIMIT` | `1GB` | WAL file above it: writes pause (up to 5 s) while it is cut to zero; `0` = off |
 | `PCLITE_WRITE_QUEUE` | `on` | writes of each database wait their turn instead of competing |
 
 ## Settings at run time and the emergency seal
@@ -212,6 +212,12 @@ table. Every attempt is audited as insecure. For automation, send the three
 values one per line with `--passphrase-fd 0` (`docker compose run --rm -T`).
 
 ## Metrics and profiles
+
+The console's Monitoring tab (administrators) shows what the instance
+costs and how it is used, with no setting: CPU, memory, disk, sessions,
+requests and errors, sign-ins and refusals, the most used routes with
+their times, and each database's size and WAL. The same counters go to
+Prometheus when you turn its listener on.
 
 pclited serves metrics for Prometheus on a listener of its own, off by
 default ([D49](decisions/D49-metrics-and-profiles.md)): counts and times

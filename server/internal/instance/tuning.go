@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"time"
 
@@ -305,7 +306,11 @@ func (i *Instance) WALStats() []state.WALStat {
 	var out []state.WALStat
 	for _, d := range i.all() {
 		s := d.cp.Stats()
-		out = append(out, state.WALStat{Database: d.name, WALBytes: s.WALSize, LagFrames: s.Lag,
+		var size int64
+		if info, err := os.Stat(d.path); err == nil {
+			size = info.Size()
+		}
+		out = append(out, state.WALStat{Database: d.name, FileBytes: size, WALBytes: s.WALSize, LagFrames: s.Lag,
 			Checkpoints: s.Checkpoints, Truncates: s.Truncates, Forced: s.Forced})
 	}
 	return out

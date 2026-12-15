@@ -237,8 +237,8 @@ q := &policy.WriteQueue{}                       // one per database file
 d, _ := policy.New(db, p, ring, policy.WithWriteQueue(q))
 cp, _ := aeadvfs.StartCheckpointer(db, "app.db", q, aeadvfs.CheckpointSettings{
 	Every:     time.Second, // passive checkpoint
-	SoftLimit: 64 << 20,    // above it, truncate the WAL when no reader holds it
-	HardLimit: 1 << 30,     // above it, hold the writers and truncate (up to 5 s)
+	SoftLimit: 64 << 20,    // WAL in use above it: start it over, in the writers' turn
+	HardLimit: 1 << 30,     // WAL file above it: cut it to zero, in the writers' turn (up to 5 s)
 })
 defer cp.Stop()
 cp.Set(aeadvfs.CheckpointSettings{Every: 500 * time.Millisecond}) // change while running

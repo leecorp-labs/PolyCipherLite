@@ -107,6 +107,7 @@ re-encryption, backups and per-user keys: [docs/SDK.md](docs/SDK.md).
 - [docs/SDK.md](docs/SDK.md): the Go library
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, keys, flows and boundaries
 - [docs/decisions/](docs/decisions/): one file per design decision, with its reasons and limits
+- [docs/studies/](docs/studies/): measurements to reuse: SQLite writes and the WAL, PolyCipherLite under load and crashes
 - [THREAT-MODEL.md](THREAT-MODEL.md): what is protected, against whom, and how to operate it
 - [ROADMAP.md](ROADMAP.md): decided stages
 - [PROPOSALS.md](PROPOSALS.md): ideas under discussion

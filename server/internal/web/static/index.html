@@ -32,6 +32,7 @@
       <button type="button" role="tab" data-tab="tables" class="tables-only" hidden data-t="web.tab_tables"></button>
       <button type="button" role="tab" data-tab="users" class="admin-only" hidden data-t="web.tab_users"></button>
       <button type="button" role="tab" data-tab="settings" class="admin-only" hidden data-t="web.tab_settings"></button>
+      <button type="button" role="tab" data-tab="monitor" class="admin-only" hidden data-t="web.tab_monitor"></button>
       <button type="button" role="tab" data-tab="keys" data-t="web.tab_keys"></button>
       <button type="button" role="tab" data-tab="api" data-t="web.tab_api"></button>
     </nav>
@@ -251,6 +252,28 @@
         <h2 data-t="web.seal_title"></h2>
         <p class="hint" data-t="web.seal_hint"></p>
         <div class="bar"><button id="st-seal" type="button" class="danger" data-t="web.seal_now"></button></div>
+      </section>
+    </div>
+
+    <div id="pane-monitor" class="pane" hidden>
+      <section class="block">
+        <h2 data-t="web.mon_title"></h2>
+        <p class="hint" data-t="web.mon_hint"></p>
+        <div id="mon-cards" class="stats"></div>
+        <div class="bar">
+          <button id="mon-refresh" type="button" class="secondary" data-t="web.settings_reload"></button>
+          <span id="mon-updated" class="hint"></span>
+        </div>
+      </section>
+      <section class="block">
+        <h2 data-t="web.mon_routes"></h2>
+        <p class="hint" data-t="web.mon_routes_hint"></p>
+        <p id="mon-routes-empty" class="hint" hidden data-t="web.mon_routes_none"></p>
+        <div class="grid"><table id="mon-routes"></table></div>
+      </section>
+      <section class="block">
+        <h2 data-t="web.mon_dbs"></h2>
+        <div class="grid"><table id="mon-dbs"></table></div>
       </section>
     </div>
 
