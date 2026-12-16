@@ -20,7 +20,10 @@ lock; and writers take the lock in no order.
   holds SQLite's write lock, seconds on a busy disk, and a writer waiting
   for that lock outside the queue would give up after its busy timeout
   ("database is locked"); in the queue it waits. The database's own checkpoint is turned off with
-  `aeadvfs.NoAutoCheckpoint`. `policy.WriteQueue` serves the writes of one
+  `aeadvfs.NoAutoCheckpoint`. Writes go first in the queue: background
+  work (`DoLow`, `policy.WithLowPriority`; pclited's re-encryption batches)
+  runs when no write waits, or once it has waited 1 s, so it moves on
+  under constant writing. `policy.WriteQueue` serves the writes of one
   database in turn (`policy.WithWriteQueue`); off, a write runs at once.
   `Set` changes both while they run; `Stats` gives the WAL size, frames not
   yet checkpointed and the counts.

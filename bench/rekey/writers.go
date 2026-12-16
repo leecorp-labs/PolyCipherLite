@@ -41,6 +41,18 @@ type scenario struct {
 	// shipped runs what pclited ships instead of the study's own pieces:
 	// policy.WriteQueue and aeadvfs.Checkpointer with its defaults (D41).
 	shipped bool
+	// longRead adds a reader that holds a read transaction this long after
+	// scanning the whole table (a large or slow SELECT); 0 = none.
+	longRead time.Duration
+	// longReaders is how many such readers run at once (default 1), each
+	// starting at its own time, so each holds a different snapshot.
+	longReaders int
+	// maxReads, when set, lets at most this many long reads run at once
+	// (the others wait before they open their transaction).
+	maxReads int
+	// batches adds a writer of 500-row transactions through the queue,
+	// without pause, as a re-encryption does.
+	batches bool
 }
 
 func writersStudy(dir string, cfg settings) bool {
@@ -57,9 +69,9 @@ func writersStudy(dir string, cfg settings) bool {
 		fmt.Println("FAIL ", err)
 		return false
 	}
-	only := os.Getenv("REKEY_SCENARIO") // one scenario by name, to repeat it
+	only := os.Getenv("REKEY_SCENARIO") // one scenario by name, or "prefix*", to repeat them
 	for _, sc := range studyScenarios() {
-		if only != "" && sc.name != only {
+		if only != "" && sc.name != only && !(strings.HasSuffix(only, "*") && strings.HasPrefix(sc.name, strings.TrimSuffix(only, "*"))) {
 			continue
 		}
 		if err := runScenario(dir, sc); err != nil {
@@ -85,6 +97,9 @@ func runScenario(dir string, sc scenario) error {
 	}
 	defer func() { _ = s.sql.Close() }()
 	r := &study{s: s, sc: sc}
+	if sc.maxReads > 0 {
+		r.reads3 = make(chan struct{}, sc.maxReads)
+	}
 	if sc.background {
 		r.wg.Go(r.checkpoints)
 	}
@@ -100,6 +115,18 @@ func runScenario(dir string, sc scenario) error {
 	}
 	for range 4 {
 		r.wg.Go(r.reader)
+	}
+	for i := range max(sc.longReaders, 1) {
+		if sc.longRead == 0 {
+			break
+		}
+		r.wg.Go(func() {
+			time.Sleep(time.Duration(i) * sc.longRead / time.Duration(max(sc.longReaders, 1))) // staggered snapshots
+			r.longReader()
+		})
+	}
+	if sc.batches {
+		r.wg.Go(r.batchWriter)
 	}
 	r.wg.Go(r.watchWAL)
 	time.Sleep(studyTime)
@@ -131,11 +158,14 @@ type study struct {
 	wg    sync.WaitGroup
 	queue sync.Mutex // the queue of writers, when sc.queue
 
-	wq   *policy.WriteQueue    // with sc.shipped
-	held timedHold             // how long the checkpointer held the queue
-	cp   *aeadvfs.Checkpointer // with sc.shipped
+	reads3 chan struct{}         // with sc.maxReads: the long reads allowed at once
+	wq     *policy.WriteQueue    // with sc.shipped
+	held   timedHold             // how long the checkpointer held the queue
+	cp     *aeadvfs.Checkpointer // with sc.shipped
 
 	mu            sync.Mutex
+	queued, ran   []time.Duration // of each write: waiting for the queue, then inside SQLite
+	batchRuns     []time.Duration // each 500-row batch, inside the queue
 	writes, reads []time.Duration
 	errs          int
 	firstErr      string // kind and text of the first error, to tell what failed
@@ -274,7 +304,11 @@ func (r *study) writer(w int64) {
 	for !r.stop.Load() {
 		id := int64(rand.IntN(writersStudyRows/8))*8 + w + 1 // #nosec G404 -- picks a row
 		start := time.Now()
-		update := func() error { return r.s.db.Update(ctx, "docs", id, policy.Row{"body": body(id, 1), "ver": int64(1)}) }
+		var in time.Time
+		update := func() error {
+			in = time.Now()
+			return r.s.db.Update(ctx, "docs", id, policy.Row{"body": body(id, 1), "ver": int64(1)})
+		}
 		var err error
 		switch {
 		case r.wq != nil:
@@ -286,7 +320,68 @@ func (r *study) writer(w int64) {
 		default:
 			err = update()
 		}
+		r.split(in.Sub(start), time.Since(in))
 		r.record(&r.writes, time.Since(start), err)
+	}
+}
+
+// split records how long a write waited for the queue and then ran.
+func (r *study) split(queued, ran time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.queued, r.ran = append(r.queued, queued), append(r.ran, ran)
+}
+
+// longReader scans the whole table in a read transaction and holds it.
+func (r *study) longReader() {
+	for !r.stop.Load() {
+		if r.reads3 != nil {
+			r.reads3 <- struct{}{}
+		}
+		tx, err := r.s.sql.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			continue
+		}
+		var n, size int64
+		_ = tx.QueryRowContext(ctx, `SELECT count(*), sum(length(body)) FROM docs`).Scan(&n, &size)
+		time.Sleep(r.sc.longRead)
+		_ = tx.Rollback()
+		if r.reads3 != nil {
+			<-r.reads3
+		}
+	}
+}
+
+// batchWriter writes 500-row transactions through the queue, as a
+// re-encryption does.
+func (r *study) batchWriter() {
+	for first := int64(1); !r.stop.Load(); first = first%(writersStudyRows-500) + 500 {
+		batch := func() error {
+			start := time.Now()
+			tx, err := r.s.sql.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE docs SET ver = ver WHERE id BETWEEN ? AND ?`, first, first+499); err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+			err = tx.Commit()
+			r.mu.Lock()
+			r.batchRuns = append(r.batchRuns, time.Since(start))
+			r.mu.Unlock()
+			return err
+		}
+		switch {
+		case r.wq != nil:
+			_ = r.wq.Do(batch)
+		case r.sc.queue:
+			r.queue.Lock()
+			_ = batch()
+			r.queue.Unlock()
+		default:
+			_ = batch()
+		}
 	}
 }
 
@@ -336,6 +431,16 @@ func (r *study) report() error {
 	if r.firstErr != "" {
 		fmt.Printf("      first error: %s\n", r.firstErr)
 	}
+	if len(r.queued) > 0 {
+		slices.Sort(r.queued)
+		slices.Sort(r.ran)
+		fmt.Printf("      writes: waited for the queue p99 %s, longest %s; inside SQLite p99 %s, longest %s\n",
+			at(r.queued, .99), at(r.queued, 1), at(r.ran, .99), at(r.ran, 1))
+	}
+	if len(r.batchRuns) > 0 {
+		slices.Sort(r.batchRuns)
+		fmt.Printf("      500-row batches: %d, p50 %s, longest %s\n", len(r.batchRuns), at(r.batchRuns, .5), at(r.batchRuns, 1))
+	}
 	if n, longest, total := r.held.stats(); n > 0 {
 		fmt.Printf("      checkpointer held the writers %d times, longest %s, in all %s\n", n, longest.Round(time.Millisecond), total.Round(time.Millisecond))
 	}
@@ -360,6 +465,18 @@ func studyScenarios() []scenario {
 		{name: "after: as shipped, plain SQLite", shipped: true, plain: true, limit: 64 << 20},
 		{name: "readers pause: before", readPause: pause},
 		{name: "readers pause: after, as shipped", shipped: true, limit: 64 << 20, readPause: pause},
+		{name: "contention: no soft, long reads 500 ms", shipped: true, longRead: 500 * time.Millisecond},
+		{name: "contention: no soft, 500-row batches", shipped: true, batches: true},
+		{name: "contention: no soft, long reads + batches", shipped: true, longRead: 500 * time.Millisecond, batches: true},
+		{name: "contention: as shipped, long reads + batches", shipped: true, limit: 64 << 20, longRead: 500 * time.Millisecond, batches: true},
+		{name: "marks: no soft, 2 long readers", shipped: true, longRead: 500 * time.Millisecond, longReaders: 2},
+		{name: "marks: no soft, 4 long readers", shipped: true, longRead: 500 * time.Millisecond, longReaders: 4},
+		{name: "marks: no soft, 6 long readers", shipped: true, longRead: 500 * time.Millisecond, longReaders: 6},
+		{name: "marks: as shipped, 6 long readers", shipped: true, limit: 64 << 20, longRead: 500 * time.Millisecond, longReaders: 6},
+		{name: "slow reads: no soft, 6 readers of 3 s", shipped: true, longRead: 3 * time.Second, longReaders: 6},
+		{name: "slow reads: as shipped, 6 readers of 3 s", shipped: true, limit: 64 << 20, longRead: 3 * time.Second, longReaders: 6},
+		{name: "slow reads: no soft, 6 readers of 3 s + batches", shipped: true, longRead: 3 * time.Second, longReaders: 6, batches: true},
+		{name: "slow reads: no soft, 6 readers of 3 s, 3 at once", shipped: true, longRead: 3 * time.Second, longReaders: 6, maxReads: 3},
 	}
 }
 

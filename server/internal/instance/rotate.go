@@ -71,7 +71,7 @@ func (i *Instance) TableDB(dbName, table string) (*policy.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	return policy.New(d.db, policy.Policy{Namespace: d.policy.Namespace, Tables: []policy.Table{t}}, i.ring, policy.WithWriteQueue(d.writes))
+	return policy.New(d.db, policy.Policy{Namespace: d.policy.Namespace, Tables: []policy.Table{t}}, i.ring, policy.WithWriteQueue(d.writes), policy.WithLowPriority()) // re-encryption never delays users' writes
 }
 
 // EncryptedTables lists every table with encrypted columns and its purposes.

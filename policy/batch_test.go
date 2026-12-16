@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -158,4 +159,58 @@ func TestWriteQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectSalary(t, d, "1", 100)
+}
+
+// TestWriteQueuePriority (ARCHITECTURE D41): writes go before background
+// work (re-encryption); background work still runs under constant writing
+// once it has waited LowPatience.
+func TestWriteQueuePriority(t *testing.T) {
+	var q policy.WriteQueue
+	release := make(chan struct{})
+	busy := make(chan struct{})
+	go func() {
+		_ = q.Do(func() error { close(busy); <-release; return nil })
+	}()
+	<-busy
+	var order []string
+	var mu sync.Mutex
+	note := func(s string) func() error {
+		return func() error { mu.Lock(); order = append(order, s); mu.Unlock(); return nil }
+	}
+	done := make(chan struct{}, 2)
+	go func() { _ = q.DoLow(note("background")); done <- struct{}{} }()
+	time.Sleep(20 * time.Millisecond) // the background turn arrives first
+	go func() { _ = q.Do(note("write")); done <- struct{}{} }()
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	<-done
+	<-done
+	if fmt.Sprint(order) != "[write background]" {
+		t.Fatalf("order: %v", order)
+	}
+
+	// Writes without pause: the background turn still gets in after its patience.
+	stop := make(chan struct{})
+	var writers sync.WaitGroup
+	for range 4 {
+		writers.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_ = q.Do(func() error { time.Sleep(time.Millisecond); return nil })
+				}
+			}
+		})
+	}
+	time.Sleep(50 * time.Millisecond) // the writers are going
+	start := time.Now()
+	_ = q.DoLow(func() error { return nil })
+	waited := time.Since(start)
+	close(stop)
+	writers.Wait()
+	if waited < policy.LowPatience/2 || waited > 3*policy.LowPatience {
+		t.Fatalf("background turn waited %s under constant writes (patience %s)", waited, policy.LowPatience)
+	}
 }

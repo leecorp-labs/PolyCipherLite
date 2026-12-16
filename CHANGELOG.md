@@ -17,15 +17,6 @@ All notable changes are recorded here. The format follows
   ([docs/studies/](docs/studies/)): SQLite writes and the WAL, and
   PolyCipherLite under load, crashes and damage.
 
-### Fixed
-
-- The soft WAL limit could still make a writer fail with "database is
-  locked" (found by the writers study, 3 runs of 3 on plain SQLite): a
-  truncation holds SQLite's write lock while it syncs the file, seconds on
-  a busy disk. When set, the soft limit now starts the WAL over (RESTART)
-  in the writers' turn of the queue, counting the WAL in use, not the
-  file: writers wait instead of failing.
-
 ### Changed
 
 - With the soft WAL limit (64 MB by default), writes now pause for the
@@ -35,6 +26,22 @@ All notable changes are recorded here. The format follows
   in our tests ([docs/studies/sqlite-wal-writes.md](docs/studies/sqlite-wal-writes.md)).
 - The GitHub workflow runs only on version tags; `main` is checked locally
   before each tag.
+
+## [0.2.1] - 2026-12-16
+
+### Fixed
+
+- The soft WAL limit could make a writer fail with "database is locked":
+  the WAL was truncated outside the writers' turn, and a truncation holds
+  SQLite's write lock while it syncs the file, seconds on a busy disk.
+  Past the soft limit (64 MB) the WAL now starts over (RESTART) in the
+  writers' turn of the queue, counting the WAL in use, not the file:
+  writes wait instead of failing, for seconds under full load on a busy
+  disk.
+- Users' writes could queue behind re-encryption batches. Writes now go
+  first in the queue of each database (`policy.WriteQueue.DoLow`,
+  `policy.WithLowPriority`); a batch waits while writes wait, up to 1 s,
+  so re-encryption still moves on.
 
 ## [0.2.0] - 2026-12-14
 
@@ -217,7 +224,8 @@ parties yet.
 - README, usage guide, SDK guide, architecture with one file per decision,
   threat model, roadmap, proposals, non-goals and the community files.
 
-[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/leecorp-labs/PolyCipherLite/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/leecorp-labs/PolyCipherLite/releases/tag/v0.1.0
