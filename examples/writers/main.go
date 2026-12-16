@@ -57,7 +57,7 @@ func run(dir string, writers, perWriter int) error {
 	if err != nil {
 		return err
 	}
-	cp, err := aeadvfs.StartCheckpointer(db, path, q, aeadvfs.CheckpointSettings{Every: 50 * time.Millisecond, SoftLimit: 1 << 20, HardLimit: 8 << 20})
+	cp, err := aeadvfs.StartCheckpointer(db, path, q, aeadvfs.CheckpointSettings{Every: time.Second, SoftLimit: 64 << 20, HardLimit: 1 << 30})
 	if err != nil {
 		return err
 	}

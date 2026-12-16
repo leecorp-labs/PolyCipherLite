@@ -16,11 +16,15 @@ import (
 // load some wait seconds. The Checkpointer copies it instead, from its own
 // connection, every few moments, never waiting. While readers keep the WAL
 // in use it cannot start over and grows: past the soft limit the
-// Checkpointer tries to truncate it, never waiting; past the hard limit it
-// truncates it with the writers held, which makes them wait a moment.
+// Checkpointer restarts it (written again from its start) once readers let
+// it, never waiting for them; past the hard limit it truncates it, waiting
+// a moment for them. Both run in the writers' turn (Writers), because a
+// restart or truncation holds SQLite's write lock while it syncs the file.
 //
 // Open every connection of the database with NoAutoCheckpoint, or SQLite
-// still checkpoints inside the writes.
+// still checkpoints inside the writes. Pass the queue of writers
+// (policy.WriteQueue) and write through it: writers outside it may wait for
+// SQLite's lock past their busy_timeout during a restart.
 
 // NoAutoCheckpoint turns off the checkpoints SQLite runs inside the writes.
 const NoAutoCheckpoint = "PRAGMA wal_autocheckpoint=0"
@@ -28,17 +32,17 @@ const NoAutoCheckpoint = "PRAGMA wal_autocheckpoint=0"
 // CheckpointSettings tunes a Checkpointer; Set changes them at any time.
 type CheckpointSettings struct {
 	Every     time.Duration // between checkpoints; at least 10 ms (default 1 s)
-	SoftLimit int64         // WAL size past which it tries to truncate it, never waiting; 0 = never
-	HardLimit int64         // WAL size past which it truncates it, writers held; 0 = never
+	SoftLimit int64         // WAL in use past which it restarts it, writers held, never waiting for readers; 0 = never
+	HardLimit int64         // WAL file size past which it truncates it, writers held, waiting up to 5 s for readers; 0 = never
 }
 
 // CheckpointStats tells how the WAL keeps up.
 type CheckpointStats struct {
-	WALSize     int64 // bytes, at the last look
+	WALSize     int64 // bytes of the WAL file, at the last look
 	Lag         int64 // WAL frames not yet copied into the file, at the last look
 	Checkpoints int64 // checkpoints run
-	Truncates   int64 // truncations past the soft limit
-	Forced      int64 // truncations past the hard limit, writers held
+	Truncates   int64 // restarts past the soft limit: the WAL is written again from its start
+	Forced      int64 // truncations past the hard limit: the WAL file is cut to zero
 }
 
 // Writers stops the writes of the database while hold runs
@@ -51,6 +55,7 @@ type Writers interface {
 type Checkpointer struct {
 	conn    *sql.Conn
 	wal     string
+	frame   int64 // bytes of one WAL frame: page size plus its 24-byte header
 	writers Writers
 	set     atomic.Pointer[CheckpointSettings]
 	wake    chan struct{}
@@ -75,7 +80,12 @@ func StartCheckpointer(db *sql.DB, path string, writers Writers, s CheckpointSet
 		stop()
 		return nil, errors.Join(err, conn.Close())
 	}
-	c := &Checkpointer{conn: conn, wal: path + "-wal", writers: writers, wake: make(chan struct{}, 1), stop: stop, done: make(chan struct{})}
+	var page int64
+	if err := conn.QueryRowContext(ctx, `PRAGMA page_size`).Scan(&page); err != nil {
+		stop()
+		return nil, errors.Join(err, conn.Close())
+	}
+	c := &Checkpointer{conn: conn, wal: path + "-wal", frame: page + 24, writers: writers, wake: make(chan struct{}, 1), stop: stop, done: make(chan struct{})}
 	c.Set(s)
 	go c.run(ctx)
 	return c, nil
@@ -129,7 +139,7 @@ func (c *Checkpointer) run(ctx context.Context) {
 // round copies the WAL into the file and keeps it within its limits.
 func (c *Checkpointer) round(ctx context.Context) {
 	s := c.Settings()
-	busy, logFrames, done, err := c.checkpoint(ctx, "PASSIVE")
+	_, logFrames, done, err := c.checkpoint(ctx, "PASSIVE")
 	size := walSize(c.wal)
 	c.mu.Lock()
 	if err == nil {
@@ -138,36 +148,43 @@ func (c *Checkpointer) round(ctx context.Context) {
 	}
 	c.stats.WALSize = size
 	c.mu.Unlock()
-	_ = busy
 	switch {
 	case s.HardLimit > 0 && size > s.HardLimit:
-		c.truncate(ctx, true)
-	case s.SoftLimit > 0 && size > s.SoftLimit && err == nil && logFrames == done:
-		// Only once the passive checkpoint copied every frame: then TRUNCATE
-		// just resets the WAL. With frames left it would copy them holding
-		// the write lock, and a writer waiting longer than its busy_timeout
-		// would fail with "database is locked".
-		c.truncate(ctx, false)
+		c.bringBack(ctx, true)
+	case s.SoftLimit > 0 && err == nil && logFrames*c.frame > s.SoftLimit && logFrames == done:
+		// The WAL in use (frames since its last restart), not the file: a
+		// restart reuses the file without cutting it. Only once every frame
+		// is copied, so the restart has nothing left to copy.
+		c.bringBack(ctx, false)
 	}
 }
 
-// truncate brings the WAL back to empty: never waiting (soft), or with the
-// writers held and waiting for the readers (forced).
-func (c *Checkpointer) truncate(ctx context.Context, forced bool) {
-	try := func() error {
-		busy, _, _, err := c.checkpoint(ctx, "TRUNCATE")
+// bringBack starts the WAL over, holding the writers of the queue: a
+// restart or truncation checkpoints and syncs the file while it holds
+// SQLite's write lock, which can take seconds on a busy disk; a writer
+// waiting for that lock would give up after its busy_timeout, one waiting
+// in the queue does not. Past the soft limit it RESTARTs (the file keeps
+// its size and is written again from the start; it never waits for
+// readers, busy_timeout 0); past the hard limit it TRUNCATEs (the file is
+// cut to zero), waiting up to 5 s for readers.
+func (c *Checkpointer) bringBack(ctx context.Context, forced bool) {
+	mode, run := "RESTART", c.try
+	if forced {
+		mode = "TRUNCATE"
+		run = func(fn func() error) error { return c.waiting(ctx, fn) }
+	}
+	attempt := func() error {
+		busy, _, _, err := c.checkpoint(ctx, mode)
 		if err == nil && busy != 0 {
 			err = errBusy
 		}
 		return err
 	}
 	var err error
-	if forced && c.writers != nil {
-		err = c.writers.Hold(func() error { return c.waiting(ctx, try) })
-	} else if forced {
-		err = c.waiting(ctx, try)
+	if c.writers != nil {
+		err = c.writers.Hold(func() error { return run(attempt) })
 	} else {
-		err = try()
+		err = run(attempt)
 	}
 	if err != nil {
 		return
@@ -181,6 +198,8 @@ func (c *Checkpointer) truncate(ctx context.Context, forced bool) {
 	c.stats.WALSize = walSize(c.wal)
 	c.mu.Unlock()
 }
+
+func (c *Checkpointer) try(fn func() error) error { return fn() }
 
 var errBusy = errors.New("aeadvfs: WAL in use")
 

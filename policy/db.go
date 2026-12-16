@@ -35,6 +35,7 @@ type DB struct {
 	tables map[string]*table
 	audit  func(Event)
 	queue  *WriteQueue // nil: writes do not wait their turn
+	low    bool        // writes are background work in the queue (WithLowPriority)
 }
 
 type table struct {

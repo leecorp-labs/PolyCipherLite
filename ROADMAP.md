@@ -56,6 +56,7 @@ current stages are validated in use; until then the API may change.
 
 - `v0.1.0` released with stages 0 to 28 ([CHANGELOG](CHANGELOG.md)).
 - `v0.2.0` released: stage 29 (groups, users by database, removing a database) and stage 31 (metrics and profiles).
+- `v0.2.1` released: the fix of the soft WAL limit and writes before re-encryption batches.
 - Open proposals: [PROPOSALS.md](PROPOSALS.md) (the rest of the
   performance work, cipher profiles, an own SQLite build, offline
   decryption, and others).

@@ -75,7 +75,7 @@ func gauges(g *gate.Gate) func() []metrics.Sample {
 					metrics.Sample{Name: "pclite_wal_bytes", Help: "Size of the WAL of each database.", Type: "gauge", Labels: db, Value: float64(w.WALBytes)},
 					metrics.Sample{Name: "pclite_wal_lag_frames", Help: "WAL frames not yet copied into each database.", Type: "gauge", Labels: db, Value: float64(w.LagFrames)},
 					metrics.Sample{Name: "pclite_wal_checkpoints_total", Help: "Background checkpoints of each database.", Type: "counter", Labels: db, Value: float64(w.Checkpoints)},
-					metrics.Sample{Name: "pclite_wal_truncates_total", Help: "WAL truncations of each database (soft limit).", Type: "counter", Labels: db, Value: float64(w.Truncates)},
+					metrics.Sample{Name: "pclite_wal_truncates_total", Help: "WAL restarts of each database (soft limit).", Type: "counter", Labels: db, Value: float64(w.Truncates)},
 					metrics.Sample{Name: "pclite_wal_forced_total", Help: "WAL truncations that paused writers (hard limit).", Type: "counter", Labels: db, Value: float64(w.Forced)})
 			}
 		}

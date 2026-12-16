@@ -12,21 +12,41 @@ import (
 	"github.com/ncruces/go-sqlite3"
 )
 
+// holder is a queue of writers, as policy.WriteQueue: writes and the
+// Checkpointer's holds take turns.
 type holder struct {
 	mu    sync.Mutex
+	stats sync.Mutex
 	holds int
 }
 
 func (h *holder) Hold(fn func() error) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.stats.Lock()
 	h.holds++
+	h.stats.Unlock()
 	return fn()
 }
 
+// Do runs one write in its turn.
+func (h *holder) Do(fn func() error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return fn()
+}
+
+func (h *holder) count() int {
+	h.stats.Lock()
+	defer h.stats.Unlock()
+	return h.holds
+}
+
 // TestCheckpointer (ARCHITECTURE D41): with checkpoints off in the writes,
-// the Checkpointer copies the WAL into the file, truncates it past its
-// limits, holding the writers past the hard one, and the data stays whole.
+// the Checkpointer copies the WAL into the file; past the soft limit it
+// restarts it in the writers' turn (later writes reuse the file instead of
+// growing it); past the hard limit it truncates it to zero; the data stays
+// whole.
 func TestCheckpointer(t *testing.T) {
 	name, _ := newVFS(t)
 	path := filepath.Join(t.TempDir(), "c.db")
@@ -47,18 +67,21 @@ func TestCheckpointer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { return cp.Stats().Truncates > 0 && walFile(t, path) == 0 })
-	if s := cp.Stats(); s.Checkpoints == 0 || s.Lag != 0 || h.holds != 0 {
-		t.Fatalf("soft: %+v, holds %d", s, h.holds)
+	waitFor(t, func() bool { return cp.Stats().Truncates > 0 })
+	if s := cp.Stats(); s.Checkpoints == 0 || s.Lag != 0 || h.count() == 0 {
+		t.Fatalf("soft: %+v, holds %d", s, h.count())
+	}
+	before := walFile(t, path)
+	fill(t, db, 4000, 4100) // fewer pages than the WAL holds: written over its start
+	if after := walFile(t, path); after > before {
+		t.Fatalf("the WAL grew after a restart: %d -> %d", before, after)
 	}
 	cp.Set(aeadvfs.CheckpointSettings{Every: 20 * time.Millisecond, HardLimit: 64 << 10})
 	fill(t, db, 2000, 4000)
 	waitFor(t, func() bool { return cp.Stats().Forced > 0 })
-	if h.holds == 0 {
-		t.Fatal("hard limit did not hold the writers")
-	}
+	waitFor(t, func() bool { return walFile(t, path) == 0 })
 	cp.Stop()
-	if err := check(db, 4000); err != nil {
+	if err := check(db, 4100); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := aeadvfs.KeyUsage(context.Background(), db); err != nil {
@@ -84,11 +107,11 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 }
 
-// TestSoftTruncateNeverStallsWriters: with writers going all the time and a
-// tiny soft limit, no write fails or waits long (the soft truncate never
-// copies frames holding the write lock), and once they pause the WAL is
-// truncated.
-func TestSoftTruncateNeverStallsWriters(t *testing.T) {
+// TestSoftLimitNeverFailsWriters: with writers going all the time through
+// the queue and a tiny soft limit, no write fails (the restart runs in the
+// writers' turn, so none waits for SQLite's lock past its busy_timeout),
+// and once they pause the WAL is restarted.
+func TestSoftLimitNeverFailsWriters(t *testing.T) {
 	name, _ := newVFS(t)
 	path := filepath.Join(t.TempDir(), "s.db")
 	db, err := aeadvfs.Open(path, name, func(c *sqlite3.Conn) error {
@@ -99,7 +122,8 @@ func TestSoftTruncateNeverStallsWriters(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	fill(t, db, 0, 10)
-	cp, err := aeadvfs.StartCheckpointer(db, path, nil, aeadvfs.CheckpointSettings{Every: 5 * time.Millisecond, SoftLimit: 16 << 10})
+	q := &holder{}
+	cp, err := aeadvfs.StartCheckpointer(db, path, q, aeadvfs.CheckpointSettings{Every: 5 * time.Millisecond, SoftLimit: 16 << 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +137,11 @@ func TestSoftTruncateNeverStallsWriters(t *testing.T) {
 		wg.Go(func() {
 			for i := 0; time.Now().Before(stop); i++ {
 				start := time.Now()
-				if _, err := db.Exec(`INSERT INTO t (id, v) VALUES (?, ?)`, 1000000+w*1000000+i, "value"); err != nil {
+				err := q.Do(func() error {
+					_, err := db.Exec(`INSERT INTO t (id, v) VALUES (?, ?)`, 1000000+w*1000000+i, "value")
+					return err
+				})
+				if err != nil {
 					errs <- err
 					return
 				}
@@ -131,7 +159,5 @@ func TestSoftTruncateNeverStallsWriters(t *testing.T) {
 	if slowest > 3*time.Second {
 		t.Fatalf("a write waited %s", slowest)
 	}
-	// Writers that never pause keep the soft truncate from running (the
-	// hard limit is for that); once they pause, the WAL is truncated.
-	waitFor(t, func() bool { return cp.Stats().Truncates > 0 && walFile(t, path) == 0 })
+	waitFor(t, func() bool { return cp.Stats().Truncates > 0 })
 }
